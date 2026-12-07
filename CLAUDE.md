@@ -18,6 +18,7 @@ This file sets the rules for the codebase. If a request conflicts with a rule he
    Use `@mediapipe/tasks-vision` and HTML5 canvas (`OffscreenCanvas` in workers).
    - Bundle the MediaPipe WASM files and `.task` models inside the extension package. Manifest V3 does not allow remotely hosted code, and the zero server cost rule rules out loading models from a CDN at runtime.
    - Any new dependency must run fully client side and must not call home.
+   - The network is locked down in two layers. The extension CSP allows `connect-src` only to `'self'` and `https://*.googleusercontent.com` (Google's thumbnail host). The scoring worker also refuses any fetch that isn't for a bundled file. Keep both: `@mediapipe/tasks-vision` posts usage telemetry to a Google logging endpoint every 60 seconds, and these layers are what stop it.
 3. **Desktop Google Chrome comes first.**
    - The product is a Manifest V3 extension, paired with a static landing and sandbox site at photos.productadvisory.co.
    - The site is static files only, on free static hosting.
@@ -27,20 +28,41 @@ This file sets the rules for the codebase. If a request conflicts with a rule he
 
 ```
 packages/
-  extension/                         # Manifest V3 Chrome extension
+  extension/                         # Manifest V3 Chrome extension (TypeScript, Vite, React)
+    public/manifest.json             # permissions, CSP, side panel, content script
+    scripts/fetch-models.mjs         # downloads MediaPipe models at build time, checksum pinned
     src/
       adapters/googlePhotosAdapter.ts  # the ONLY file that touches photos.google.com
-      adapters/__fixtures__/           # saved Google Photos HTML for adapter tests
+      adapters/__fixtures__/           # Google Photos HTML for adapter tests
+      background/                      # service worker: opens the side panel, nothing else
+      content/                         # content script: routes messages to the adapter only
+      shared/messages.ts               # message protocol between dashboard and adapter
       config/throttle.ts               # ECO / BALANCED / TURBO settings
       config/sensitivity.ts            # STRICT / BALANCED / RELAXED presets
-      core/                            # scan queue, grouping, keeper choice, trash workflow (no DOM)
+      core/                            # engine, scan loop, grouping, keeper choice, trash workflow (no DOM)
       workers/                         # image decoding, MediaPipe, scoring, collage rendering
-      storage/                         # IndexedDB and chrome.storage wrappers, session save/restore
-      ui/                              # dashboard, tabs, review screens, Tuning drawer, modals
+      storage/                         # chrome.storage.local wrappers: settings, session, Trash Log
+      ui/                              # dashboard (side panel), tabs, drawers, modals
+      ui/copy.ts                       # every user facing string in the extension UI
   site/                              # static landing and sandbox site for photos.productadvisory.co
+scripts/check-copy.mjs               # enforces the no dashes rule
 ```
 
-The repo started empty, so create these folders as they are needed. Code in `core/` and `ui/` talks to Google Photos only through the adapter's interface.
+Code in `core/` and `ui/` talks to Google Photos only through the adapter's interface.
+
+### Message protocol
+
+The dashboard (an extension page) sends typed requests to the content script with `chrome.tabs.sendMessage`. The types are defined in `shared/messages.ts`:
+
+- `SCAN_NEXT_BUCKETS`
+- `FETCH_ITEM_MEDIA`
+- `STAGE_OR_TRASH_ITEMS`
+- `RESTORE_TRASH_ITEMS`
+- `REQUEST_ADAPTER_STATUS` and `CANCEL_ADAPTER_WORK` (control messages)
+
+The content script pushes `ADAPTER_STATUS_EVENT` whenever the view, the account or the busy state changes. Every payload is plain JSON.
+
+The adapter identifies the signed in account by a truncated SHA 256 of the email. The raw email is never stored.
 
 ## Architecture guardrails
 
@@ -93,7 +115,11 @@ Every mode does the following:
 
 - Every removal goes through the adapter's `moveToTrash`, which uses Google Photos' own "Move to trash" action. Google keeps trashed items for 60 days, so the user can restore them.
 - Never automate "Delete forever", "Empty trash" or any other permanent delete control. Don't add selectors for them to the adapter.
-- Write each trash action to a local activity log (IndexedDB) with the item ID, time and reason.
+- Write each trash action to the local Trash Log in `chrome.storage.local`, with the item ID, time and reason. The Trash Log drawer lets the user:
+  - review past batches
+  - undo a batch, which restores its items from Google Photos Trash through the adapter
+  - export the log as JSON or CSV
+  - clear old entries
 
 ### `CONFIRM` and `AUTO` trash modes
 
@@ -102,14 +128,14 @@ Every mode does the following:
 
 ### Startup resume modal
 
-The scan queue, groups, keeper choices and progress are saved locally (IndexedDB for data, `chrome.storage.local` for settings). Write them often enough that a closed tab or a crash loses at most one bucket.
+The scan queue, groups, keeper choices and progress are saved locally in `chrome.storage.local` (the extension has `unlimitedStorage`). Items queued for AUTO trashing are saved back as ready items, so nothing is trashed after a reload without a click. Write them often enough that a closed tab or a crash loses at most one bucket.
 
 When saved progress exists, PhotoPulse shows a clean modal at startup with two choices:
 
 - **Continue Where You Left Off**: restore the saved queue and position.
 - **Start Fresh at Current View**: clear the saved queue and begin scanning from the user's current position in Google Photos. Settings and the activity log are kept.
 
-Nothing runs until the user chooses. That includes AUTO mode. If a different Google account is signed in than in the saved session, offer only **Start Fresh at Current View**.
+Nothing runs until the user chooses. That includes AUTO mode. If a different Google account is signed in, or the account can't be verified, offer only **Start Fresh at Current View**.
 
 ### Sensitivity presets and adaptive tuning
 
@@ -137,7 +163,9 @@ There are four top tabs:
 
 ## Before marking work done
 
-- [ ] No network calls except to the Google Photos page and bundled extension assets. Models and WASM are bundled.
+Run `npm run verify` from the repo root. It runs the copy check, the typecheck, the tests and the builds. Then check the list below.
+
+- [ ] No network calls except to the Google Photos page, Google's thumbnail host and bundled extension assets. Models and WASM are bundled. The CSP `connect-src` is unchanged.
 - [ ] No Google Photos DOM access outside `googlePhotosAdapter.ts`.
 - [ ] Heavy image work runs in a worker. The UI stays responsive in ECO mode.
 - [ ] No hard coded delays, concurrency or lookahead counts outside `config/throttle.ts`.

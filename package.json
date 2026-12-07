@@ -1,0 +1,12 @@
+{
+  "name": "photopulse",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "check:copy": "node scripts/check-copy.mjs",
+    "verify": "npm run check:copy && npm run typecheck && npm test && npm run build"
+  }
+}
