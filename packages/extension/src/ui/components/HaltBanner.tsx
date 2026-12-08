@@ -3,6 +3,14 @@ import { useEngine } from '../engineContext';
 
 export function HaltBanner() {
   const { state } = useEngine();
+  if (state.settings.safeTestMode) {
+    return (
+      <div className="pp-banner" role="status">
+        <strong>{COPY.safeTest.banner}</strong>
+        {state.safeTestBlocked && <span className="pp-subtle">{COPY.safeTest.blocked}</span>}
+      </div>
+    );
+  }
   if (state.phase !== 'PAUSED' || !state.haltCode) return null;
   return (
     <div className="pp-banner pp-banner-warn" role="alert">

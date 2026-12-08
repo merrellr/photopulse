@@ -3,6 +3,7 @@ import { DEFAULT_SENSITIVITY, DEFAULT_WEIGHTS, type KeeperWeights, type Sensitiv
 import { STORAGE_KEYS, type KeyValueStore } from './kv';
 
 export type TrashMode = 'CONFIRM' | 'AUTO';
+export type RetentionMode = 'DEFAULT_60' | 'MANUAL';
 export type ReviewMode = 'AUTO_SELECT' | 'MANUAL_REVIEW';
 
 export interface Settings {
@@ -14,6 +15,16 @@ export interface Settings {
   suppressApplyPrompt: boolean;
   /** Screenshots stay confirmation only unless the user turns this on. */
   autoTrashScreenshots: boolean;
+  /** Safe test mode: scanning and diagnostics work, every trash and restore action is blocked. */
+  safeTestMode: boolean;
+  /** DEFAULT_60 keeps Trash Log entries 60 days, matching Google Photos Trash. */
+  retentionMode: RetentionMode;
+  /** Used when retentionMode is MANUAL. Null keeps entries until the user clears them. */
+  manualRetentionDays: number | null;
+  /** Chrome notification before a batch reaches 60 days in Google Photos Trash. */
+  remindersEnabled: boolean;
+  /** How many days before the 60 day mark the reminder fires. */
+  reminderLeadDays: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -24,6 +35,11 @@ export const DEFAULT_SETTINGS: Settings = {
   weights: DEFAULT_WEIGHTS,
   suppressApplyPrompt: false,
   autoTrashScreenshots: false,
+  safeTestMode: false,
+  retentionMode: 'DEFAULT_60',
+  manualRetentionDays: 90,
+  remindersEnabled: false,
+  reminderLeadDays: 7,
 };
 
 export async function loadSettings(store: KeyValueStore): Promise<Settings> {

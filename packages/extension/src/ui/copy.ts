@@ -1,7 +1,9 @@
 // Every user facing string in the extension UI lives here.
 // RULE: no hyphen, en dash or em dash characters in any string in this file.
 // scripts/check-copy.mjs enforces this. Reword instead of using a dash.
+import type { CollageLayout } from '../collage/types';
 import type { HaltCode } from '../core/engine';
+import type { DiagnosticCheckKey, DiagnosticStatus, DiagnosticVerdict } from '../shared/messages';
 import type { StartupReason } from '../core/startup';
 import type { QualityFlag } from '../core/types';
 
@@ -59,6 +61,13 @@ export const COPY = {
     startFresh: 'Start Fresh at Current View',
     tuning: 'Tuning',
     trashLog: 'Trash Log',
+    checkPage: 'Check Page Connection',
+    collage: 'Collage Studio',
+  },
+
+  safeTest: {
+    banner: 'Safe test mode is on. Trash and restore actions are turned off.',
+    blocked: 'Safe test mode is on, so nothing was moved.',
   },
 
   throttleHint: {
@@ -168,9 +177,112 @@ export const COPY = {
     expired: 'Past the 60 day Trash window',
     exportJson: 'Export JSON',
     exportCsv: 'Export CSV',
-    clearOld: 'Clear entries older than 30 days',
     clearAll: 'Clear all entries',
     clearAllConfirm: 'Clear the whole Trash Log? Items stay in Google Photos Trash.',
+    close: 'Close',
+  },
+
+  diagnostic: {
+    title: 'Check Page Connection',
+    body: 'This check only reads the Google Photos page. Nothing is clicked, scrolled or changed.',
+    run: 'Run Check',
+    running: 'Checking the page',
+    copyReport: 'Copy Report',
+    copied: 'Report copied',
+    copyFailed: 'Copy did not work in this browser',
+    lastRun: (when: string) => `Checked ${when}`,
+    safeMode: 'Safe test mode',
+    safeModeHint: 'Keeps scanning and checks available while every trash and restore action is turned off.',
+    noTab: 'Open photos.google.com in a tab, then run the check.',
+    tip: 'Open a photo selection in Google Photos and run the check again to test the Move to Trash button. Open Trash to test Restore.',
+    selectionActive: 'Some photos are selected in Google Photos.',
+    count: (n: number) => `${n} found`,
+    verdict: {
+      READY: 'Ready for scanning and Trash actions',
+      SCAN_ONLY: 'Ready for scanning. Trash actions need attention.',
+      NEEDS_TUNING: 'Selectors need tuning before scanning',
+      NOT_ON_GOOGLE_PHOTOS: 'The tab is not showing Google Photos',
+    } satisfies Record<DiagnosticVerdict, string>,
+    status: {
+      FOUND: 'Found',
+      FALLBACK: 'Found with backup selector',
+      MISSING: 'Not found',
+      EXPECTED_HIDDEN: 'Appears after you select photos',
+      NOT_IN_VIEW: 'Checked on another page',
+      INFO: 'Info',
+    } satisfies Record<DiagnosticStatus, string>,
+    check: {
+      GRID_TILES: 'Photo grid tiles',
+      ITEM_IDS: 'Photo IDs',
+      THUMBNAILS: 'Thumbnails',
+      ITEM_DATES: 'Item dates',
+      CHECKBOXES: 'Selection checkboxes',
+      ACCOUNT_BADGE: 'Account badge',
+      TRASH_BUTTON: 'Move to Trash button',
+      RESTORE_BUTTON: 'Restore button',
+      TRASH_LINK: 'Trash link',
+      SCROLL_AREA: 'Scroll area',
+      PAGE_LANGUAGE: 'Page language',
+      UNSAFE_CONTROLS: 'Permanent delete controls (never pressed)',
+    } satisfies Record<DiagnosticCheckKey, string>,
+    close: 'Close',
+  },
+
+  retention: {
+    title: 'Retention and reminders',
+    manualToggle: 'Use manual retention',
+    defaultHint: 'Entries are kept for 60 days, the same time Google Photos keeps items in Trash.',
+    keepFor: 'Keep entries for',
+    days: (n: number) => `${n} days`,
+    forever: 'Until I clear them',
+  },
+
+  reminders: {
+    toggle: '60 day Trash reminders',
+    hint: 'Chrome shows a notification before items in a batch reach 60 days in Google Photos Trash.',
+    leadLabel: 'Remind me',
+    lead: (n: number) => (n === 1 ? '1 day before' : `${n} days before`),
+    downloadIcs: 'Download Calendar Reminder',
+    emailDraft: 'Send Reminder Email Draft',
+    remindOn: (when: string) => `Reminder on ${when}`,
+    notificationTitle: 'PhotoPulse Trash reminder',
+    notificationBody: (count: number, trashedOn: string, daysLeft: number) =>
+      `${count} items you moved to Trash on ${trashedOn} will be removed by Google in ${daysLeft} days. Click to review them.`,
+    eventTitle: 'Review PhotoPulse items in Google Photos Trash',
+    eventBody: (count: number, trashedOn: string, expiresOn: string, trashUrl: string, productUrl: string) =>
+      `You moved ${count} items to Google Photos Trash on ${trashedOn}. Google removes them for good on ${expiresOn}.\nReview or restore them at ${trashUrl}\n\nReminder made with PhotoPulse by Product Advisory: ${productUrl}`,
+    emailSubject: (when: string) => `Reminder: review Google Photos Trash by ${when}`,
+    emailBody: (count: number, trashedOn: string, expiresOn: string, trashUrl: string, productUrl: string) =>
+      `Hi,\n\nI moved ${count} items to Google Photos Trash on ${trashedOn}. Google removes them for good on ${expiresOn}.\n\nReview or restore them here: ${trashUrl}\n\nSent from PhotoPulse by Product Advisory: ${productUrl}`,
+  },
+
+  collage: {
+    title: 'Collage Studio',
+    body: 'Collages are built on this computer from groups of 3 or more similar photos. Nothing is uploaded.',
+    empty: 'Collages appear here once a scan finds 3 or more similar photos in a group.',
+    group: 'Photo group',
+    groupOption: (n: number, date: string) => (date ? `${n} photos, ${date}` : `${n} photos`),
+    layout: 'Layout',
+    layouts: {
+      BURST_GRID: 'Burst Grid',
+      HERO_SPOTLIGHT: 'Hero Spotlight',
+      MOMENT_STRIP: 'Moment Strip',
+      STORY_MOSAIC: 'Story Mosaic',
+    } satisfies Record<CollageLayout, string>,
+    border: 'Show border',
+    date: 'Show date',
+    format: 'Format',
+    download: 'Download',
+    copy: 'Copy to Clipboard',
+    copied: 'Copied to clipboard',
+    copiedPng: 'Copied to clipboard as PNG',
+    copyFailed: 'Copy did not work. Try Download instead.',
+    building: 'Building preview',
+    failed: 'The collage could not be built. Try another group.',
+    open: 'Open Collage Studio',
+    ready: 'Collage ready',
+    previewAlt: 'Collage preview',
+    faceNote: 'Crops are centered on detected faces so nobody gets cut off.',
     close: 'Close',
   },
 } as const;

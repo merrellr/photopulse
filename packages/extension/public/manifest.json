@@ -28,7 +28,9 @@
     "storage",
     "unlimitedStorage",
     "sidePanel",
-    "scripting"
+    "scripting",
+    "alarms",
+    "notifications"
   ],
   "host_permissions": [
     "https://photos.google.com/*",

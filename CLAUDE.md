@@ -58,6 +58,7 @@ The dashboard (an extension page) sends typed requests to the content script wit
 - `FETCH_ITEM_MEDIA`
 - `STAGE_OR_TRASH_ITEMS`
 - `RESTORE_TRASH_ITEMS`
+- `RUN_SELECTOR_DIAGNOSTIC` (read only page check)
 - `REQUEST_ADAPTER_STATUS` and `CANCEL_ADAPTER_WORK` (control messages)
 
 The content script pushes `ADAPTER_STATUS_EVENT` whenever the view, the account or the busy state changes. Every payload is plain JSON.
@@ -78,6 +79,9 @@ All `photos.google.com` work lives in **`packages/extension/src/adapters/googleP
   - `moveToTrash(ids)`
   - `getCurrentViewPosition()`
 - **One place for selectors.** Keep every selector and label in one `SELECTORS` constant at the top of the file. When Google changes its UI, that constant is the first thing to update. Prefer stable hooks (ARIA roles and labels, `data-*` attributes, URL patterns) over generated class names.
+- **Fallback candidates.** Each entry in `SELECTORS.candidates` is an ordered list. Index 0 is the primary selector, and the first candidate that matches wins. A destructive control (Move to trash, Restore) is only used when its own label exactly matches `SELECTORS.actionLabels`. A fallback can widen the search, but it can never change what gets clicked.
+- **Read only diagnostic.** `runSelectorDiagnostic()` (`RUN_SELECTOR_DIAGNOSTIC`) reports which candidate matched for the grid tiles, IDs, dates, checkboxes, account badge, Trash and Restore buttons and more. It must never click, scroll, fetch or change the page, and a test enforces this. Use the dashboard's **Check Page Connection** panel and its **Copy Report** button to tune selectors on the live site.
+- **Safe test mode.** When `safeTestMode` is on, the engine refuses every trash and restore action, while scanning and the diagnostic still work. Use it for any testing against a real library.
 - **Verify, never guess.** Every action checks its own result. For example, after a trash action, confirm the items left the grid. If an expected element isn't found, return a typed failure. Never click a fallback element.
 - **Test against fixtures.** Test the adapter against saved HTML in `adapters/__fixtures__/`, and refresh the fixtures when the live UI changes.
 
@@ -119,7 +123,14 @@ Every mode does the following:
   - review past batches
   - undo a batch, which restores its items from Google Photos Trash through the adapter
   - export the log as JSON or CSV
-  - clear old entries
+  - clear entries
+
+### Trash Log retention and reminders
+
+- **Retention.** Trash Log entries are kept for **60 days by default**, the same time Google keeps items in Trash. A **Use manual retention** toggle offers 30, 90, 180 or 365 days, or keeping entries until cleared. Retention runs when the dashboard opens, after each Trash Log change, and on a daily `chrome.alarms` timer in the service worker.
+- **60 day Trash reminders** (off by default). They use `chrome.alarms` and `chrome.notifications`, with one alarm per batch that still has restorable items. Each alarm fires a chosen number of days (1, 3, 7 or 14) before the 60 day mark. Clicking the notification opens Google Photos Trash.
+- **Calendar and email.** Each batch offers **Download Calendar Reminder**, a local `.ics` file built in `reminders/reminders.ts`, and **Send Reminder Email Draft**, a `mailto:` draft that mentions productadvisory.co. Neither uses a server.
+- Text in notifications, `.ics` files and email drafts is user facing, so it comes from `ui/copy.ts` and must contain no dashes.
 
 ### `CONFIRM` and `AUTO` trash modes
 
@@ -156,10 +167,11 @@ There are four top tabs:
 
 ## Collages
 
-- **When.** Generate an automatic collage for any cluster of 3 or more similar photos.
-- **Face safe cropping.** Cropping uses face safe math: use MediaPipe face boxes so crops never cut through a face, with a sensible center crop when no face is found.
-- **Rendering.** Render on canvas in a worker.
-- **Saving.** The user can download the collage locally as PNG or JPEG, or copy it to the clipboard, then save or upload it to Google Photos themselves. PhotoPulse never uploads anything.
+- **When.** Generate an automatic collage for any cluster of 3 or more similar photos. Group cards show **Open Collage Studio**, and the drawer opens with that group.
+- **Layouts.** `Burst Grid`, `Hero Spotlight`, `Moment Strip` and `Story Mosaic` (see `collage/layouts.ts`). A layout is picked automatically by photo count, and the keeper photo leads.
+- **Face safe cropping.** `collage/crop.ts` uses MediaPipe face boxes to keep every face whole and centered. When all faces can't fit, it keeps the largest face whole. With no faces, it uses a center crop with a slight upward bias.
+- **Rendering.** Render on `OffscreenCanvas` in `workers/collage.worker.ts`. The live preview renders at reduced scale, and export renders at full size.
+- **Saving.** The user can download the collage locally as PNG or JPEG, or copy it to the clipboard (always as PNG), then save or upload it to Google Photos themselves. Border and date toggles are available. PhotoPulse never uploads anything.
 
 ## Before marking work done
 
@@ -167,6 +179,8 @@ Run `npm run verify` from the repo root. It runs the copy check, the typecheck, 
 
 - [ ] No network calls except to the Google Photos page, Google's thumbnail host and bundled extension assets. Models and WASM are bundled. The CSP `connect-src` is unchanged.
 - [ ] No Google Photos DOM access outside `googlePhotosAdapter.ts`.
+- [ ] `runSelectorDiagnostic()` is still read only, and its test passes.
+- [ ] Safe test mode still blocks every trash and restore action.
 - [ ] Heavy image work runs in a worker. The UI stays responsive in ECO mode.
 - [ ] No hard coded delays, concurrency or lookahead counts outside `config/throttle.ts`.
 - [ ] Removals go only through `moveToTrash`. Permanent deletion is impossible.

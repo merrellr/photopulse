@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { ApplyPrompt } from './components/ApplyPrompt';
+import { CheckPageDrawer } from './components/CheckPageDrawer';
+import { CollageStudioDrawer } from './components/CollageStudioDrawer';
 import { ControlsBar } from './components/ControlsBar';
 import { GroupList } from './components/GroupList';
 import { Header } from './components/Header';
@@ -15,21 +17,35 @@ import { useEngine } from './engineContext';
 export function App() {
   const { state } = useEngine();
   const [tab, setTab] = useState<TabKey>('ALL');
-  const [drawer, setDrawer] = useState<'NONE' | 'TUNING' | 'LOG'>('NONE');
+  const [drawer, setDrawer] = useState<'NONE' | 'TUNING' | 'LOG' | 'CHECK' | 'COLLAGE'>('NONE');
+  const [collageGroupId, setCollageGroupId] = useState<string | null>(null);
+  const openCollage = (groupId: string | null) => {
+    setCollageGroupId(groupId);
+    setDrawer('COLLAGE');
+  };
 
   if (state.phase === 'LOADING') return <div className="pp-loading" aria-busy="true" />;
 
   return (
     <div className="pp-app">
       <Header />
-      <ControlsBar onOpenTuning={() => setDrawer('TUNING')} onOpenLog={() => setDrawer('LOG')} />
+      <ControlsBar
+        onOpenTuning={() => setDrawer('TUNING')}
+        onOpenLog={() => setDrawer('LOG')}
+        onOpenCheck={() => setDrawer('CHECK')}
+        onOpenCollage={() => openCollage(null)}
+      />
       <HaltBanner />
       <ApplyPrompt />
       <TopTabs value={tab} onChange={setTab} />
-      <main className="pp-main">{tab === 'VIDEOS' ? <VideosPlaceholder /> : <GroupList tab={tab} />}</main>
+      <main className="pp-main">{tab === 'VIDEOS' ? <VideosPlaceholder /> : <GroupList tab={tab} onOpenCollage={openCollage} />}</main>
       <TrashBar />
       {drawer === 'TUNING' && <TuningDrawer onClose={() => setDrawer('NONE')} />}
       {drawer === 'LOG' && <TrashLogDrawer onClose={() => setDrawer('NONE')} />}
+      {drawer === 'CHECK' && <CheckPageDrawer onClose={() => setDrawer('NONE')} />}
+      {drawer === 'COLLAGE' && (
+        <CollageStudioDrawer key={collageGroupId ?? 'first'} initialGroupId={collageGroupId} onClose={() => setDrawer('NONE')} />
+      )}
       {state.phase === 'AWAITING_STARTUP' && <StartupModal />}
     </div>
   );

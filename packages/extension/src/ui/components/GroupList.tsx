@@ -1,3 +1,4 @@
+import { COLLAGE_MIN_PHOTOS } from '../../collage/layouts';
 import type { ReviewGroup } from '../../core/types';
 import { COPY } from '../copy';
 import { useEngine } from '../engineContext';
@@ -9,7 +10,7 @@ const CATEGORY_FOR_TAB: Record<Exclude<TabKey, 'VIDEOS'>, ReviewGroup['category'
   SCREENSHOTS: 'SCREENSHOT',
 };
 
-export function GroupList(props: { tab: Exclude<TabKey, 'VIDEOS'> }) {
+export function GroupList(props: { tab: Exclude<TabKey, 'VIDEOS'>; onOpenCollage: (groupId: string) => void }) {
   const { state } = useEngine();
   const category = CATEGORY_FOR_TAB[props.tab];
   const groups = state.groups.filter((g) => !category || g.category === category);
@@ -22,21 +23,27 @@ export function GroupList(props: { tab: Exclude<TabKey, 'VIDEOS'> }) {
     <div className="pp-groups">
       <p className="pp-subtle">{COPY.groups.toggleHint}</p>
       {[...open, ...rest].map((g) => (
-        <GroupCard key={g.id} group={g} />
+        <GroupCard key={g.id} group={g} onOpenCollage={props.onOpenCollage} />
       ))}
     </div>
   );
 }
 
-function GroupCard({ group }: { group: ReviewGroup }) {
+function GroupCard({ group, onOpenCollage }: { group: ReviewGroup; onOpenCollage: (groupId: string) => void }) {
   const { engine } = useEngine();
   const isOpen = group.status === 'OPEN';
+  const collageReady = group.kind === 'SIMILAR' && group.items.length >= COLLAGE_MIN_PHOTOS;
   return (
     <article className={`pp-card ${isOpen ? '' : 'is-done'}`}>
       <header className="pp-card-head">
         <strong>{group.kind === 'SIMILAR' ? COPY.groups.similar(group.items.length) : COPY.groups.lowQuality}</strong>
         <span className="pp-subtle">{group.items[0]?.bucketLabel}</span>
         <span className="pp-spacer" />
+        {collageReady && (
+          <button className="pp-btn pp-small" title={COPY.collage.ready} onClick={() => onOpenCollage(group.id)}>
+            {COPY.collage.open}
+          </button>
+        )}
         {isOpen ? (
           <button className="pp-btn pp-primary pp-small" onClick={() => engine.confirmGroup(group.id)}>
             {COPY.groups.confirm}

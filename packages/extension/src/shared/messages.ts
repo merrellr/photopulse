@@ -74,6 +74,59 @@ export interface RestoreTrashItemsResult {
   error?: AdapterError;
 }
 
+/** Read only check of which selectors match the live page. Never clicks, scrolls or edits. */
+export interface RunSelectorDiagnosticRequest {
+  type: 'RUN_SELECTOR_DIAGNOSTIC';
+}
+
+export type DiagnosticCheckKey =
+  | 'GRID_TILES'
+  | 'ITEM_IDS'
+  | 'THUMBNAILS'
+  | 'ITEM_DATES'
+  | 'CHECKBOXES'
+  | 'ACCOUNT_BADGE'
+  | 'TRASH_BUTTON'
+  | 'RESTORE_BUTTON'
+  | 'TRASH_LINK'
+  | 'SCROLL_AREA'
+  | 'PAGE_LANGUAGE'
+  | 'UNSAFE_CONTROLS';
+
+/**
+ * FOUND: primary selector matched. FALLBACK: a backup selector matched.
+ * MISSING: nothing matched. EXPECTED_HIDDEN: control only appears after a selection.
+ * NOT_IN_VIEW: control belongs to another page (library vs Trash). INFO: informational count.
+ */
+export type DiagnosticStatus = 'FOUND' | 'FALLBACK' | 'MISSING' | 'EXPECTED_HIDDEN' | 'NOT_IN_VIEW' | 'INFO';
+
+export interface DiagnosticCheck {
+  key: DiagnosticCheckKey;
+  status: DiagnosticStatus;
+  count: number;
+  /** Index of the candidate selector that matched, or null. */
+  candidateIndex: number | null;
+  /** Match count for every candidate, for tuning SELECTORS. */
+  candidates: { selector: string; count: number }[];
+  /** Short, non personal samples (masked ids, date headings). */
+  samples: string[];
+}
+
+export type DiagnosticVerdict = 'READY' | 'SCAN_ONLY' | 'NEEDS_TUNING' | 'NOT_ON_GOOGLE_PHOTOS';
+
+export interface SelectorDiagnosticReport {
+  readOnly: true;
+  at: number;
+  path: string;
+  view: PhotosView;
+  locale: string;
+  localeSupported: boolean;
+  account: AccountIdentity;
+  selectionActive: boolean;
+  checks: DiagnosticCheck[];
+  verdict: DiagnosticVerdict;
+}
+
 /** Control message: ask the adapter to emit a fresh ADAPTER_STATUS_EVENT and return it. */
 export interface RequestAdapterStatus {
   type: 'REQUEST_ADAPTER_STATUS';
@@ -100,6 +153,7 @@ export type AdapterRequest =
   | FetchItemMediaRequest
   | StageOrTrashItemsRequest
   | RestoreTrashItemsRequest
+  | RunSelectorDiagnosticRequest
   | RequestAdapterStatus
   | CancelAdapterWork;
 
@@ -108,6 +162,7 @@ export interface AdapterResultMap {
   FETCH_ITEM_MEDIA: FetchItemMediaResult;
   STAGE_OR_TRASH_ITEMS: StageOrTrashItemsResult;
   RESTORE_TRASH_ITEMS: RestoreTrashItemsResult;
+  RUN_SELECTOR_DIAGNOSTIC: SelectorDiagnosticReport;
   REQUEST_ADAPTER_STATUS: AdapterStatusEvent;
   CANCEL_ADAPTER_WORK: { cancelled: true };
 }

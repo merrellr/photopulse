@@ -50,6 +50,8 @@ function fakeAdapter(opts: { account?: string | null; trashFails?: boolean } = {
           return { restoredIds: request.ids, failedIds: [] } as never;
         case 'CANCEL_ADAPTER_WORK':
           return { cancelled: true } as never;
+        case 'RUN_SELECTOR_DIAGNOSTIC':
+          return { readOnly: true, at: 0, path: '/', view: 'LIBRARY', locale: 'en', localeSupported: true, account: status().account, selectionActive: false, checks: [], verdict: 'READY' } as never;
       }
     },
     onStatus: () => () => undefined,
@@ -66,8 +68,9 @@ const fakeScoring = (): ScoringClient => ({
 
 function makeEngine(store: KeyValueStore, adapter: AdapterClient) {
   const createScoring = vi.fn(() => fakeScoring());
-  const engine = new PhotoPulseEngine({ store, adapter, createScoring, fetchImage: async () => new Blob(), sleep: async () => undefined });
-  return { engine, createScoring };
+  const reminders = { sync: vi.fn(async () => undefined) };
+  const engine = new PhotoPulseEngine({ store, adapter, createScoring, reminders, fetchImage: async () => new Blob(['x']), sleep: async () => undefined });
+  return { engine, createScoring, reminders };
 }
 
 const savedSession = (accountKey: string | null): SavedSession => ({
@@ -195,5 +198,60 @@ describe('PhotoPulseEngine', () => {
     await engine.undoBatch(batchId);
     expect(calls.find((c) => c.type === 'RESTORE_TRASH_ITEMS')).toMatchObject({ ids: ['a2'] });
     expect(engine.getSnapshot().trashLog[0].restoredIds).toEqual(['a2']);
+  });
+
+  it('safe test mode blocks every trash and restore action', async () => {
+    const { client, calls } = fakeAdapter();
+    const { engine } = makeEngine(store, client);
+    await engine.init();
+    await engine.updateSettings({ safeTestMode: true, trashMode: 'AUTO' });
+    await engine.startScan();
+    engine.confirmGroup(engine.getSnapshot().groups[0].id);
+    await flush();
+    await engine.moveReadyToTrash();
+    expect(trashCalls(calls)).toHaveLength(0);
+    expect(engine.getSnapshot().safeTestBlocked).toBe(true);
+    expect(engine.getSnapshot().autoQueue).toEqual(['a2']);
+
+    // Turning it off lets newly confirmed AUTO items continue.
+    await engine.updateSettings({ safeTestMode: false });
+    await flush();
+    await flush();
+    expect(trashCalls(calls)).toHaveLength(1);
+  });
+
+  it('keeps reminders and retention in step with the Trash Log', async () => {
+    const { client } = fakeAdapter();
+    const { engine, reminders } = makeEngine(store, client);
+    await engine.init();
+    expect(reminders.sync).toHaveBeenCalledTimes(1);
+    await engine.startScan();
+    engine.confirmGroup(engine.getSnapshot().groups[0].id);
+    await engine.moveReadyToTrash();
+    const lastLog = (reminders.sync.mock.calls.at(-1) as unknown[])[0] as unknown[];
+    expect(lastLog).toHaveLength(1);
+    await engine.updateSettings({ remindersEnabled: true });
+    expect((reminders.sync.mock.calls.at(-1) as unknown[])[1]).toMatchObject({ remindersEnabled: true });
+  });
+
+  it('runs the read only diagnostic and keeps the report', async () => {
+    const { client, calls } = fakeAdapter();
+    const { engine } = makeEngine(store, client);
+    await engine.init();
+    await engine.runDiagnostic();
+    expect(calls.at(-1)?.type).toBe('RUN_SELECTOR_DIAGNOSTIC');
+    expect(engine.getSnapshot().diagnostic.report?.verdict).toBe('READY');
+  });
+
+  it('orders collage sources with the keeper first', async () => {
+    const { client } = fakeAdapter();
+    const { engine } = makeEngine(store, client);
+    await engine.init();
+    await engine.startScan();
+    const group = engine.getSnapshot().groups[0];
+    engine.toggleKeeper(group.id, 'a2');
+    engine.toggleKeeper(group.id, 'a1');
+    const sources = await engine.collageSources(group.id);
+    expect(sources.map((s) => s.id)).toEqual(['a2', 'a1']);
   });
 });

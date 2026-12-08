@@ -8,7 +8,12 @@ import { Segmented } from './Segmented';
 const THROTTLES: ThrottleMode[] = ['ECO', 'BALANCED', 'TURBO'];
 const PRESETS: SensitivityPreset[] = ['STRICT', 'BALANCED', 'RELAXED'];
 
-export function ControlsBar(props: { onOpenTuning: () => void; onOpenLog: () => void }) {
+export function ControlsBar(props: {
+  onOpenTuning: () => void;
+  onOpenLog: () => void;
+  onOpenCheck: () => void;
+  onOpenCollage: () => void;
+}) {
   const { engine, state } = useEngine();
   const { settings, phase } = state;
   const blocked = phase === 'AWAITING_STARTUP';
@@ -78,6 +83,12 @@ export function ControlsBar(props: { onOpenTuning: () => void; onOpenLog: () => 
           </button>
         )}
         <span className="pp-spacer" />
+        <button className="pp-btn pp-ghost" onClick={props.onOpenCheck}>
+          {COPY.controls.checkPage}
+        </button>
+        <button className="pp-btn pp-ghost" onClick={props.onOpenCollage}>
+          {COPY.controls.collage}
+        </button>
         <button className="pp-btn pp-ghost" onClick={props.onOpenTuning}>
           {COPY.controls.tuning}
         </button>

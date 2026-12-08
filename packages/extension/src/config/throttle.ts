@@ -56,6 +56,8 @@ export const ADAPTER_TIMING = {
 
 /** Thumbnail size requested for scoring. */
 export const SCORING_THUMB_EDGE = 512;
+/** Image size requested for collages. */
+export const COLLAGE_THUMB_EDGE = 1024;
 
 /** Back off multiplier applied to rests after a slow or failed step. */
 export const BACKOFF = { factor: 2, maxMultiplier: 8 };

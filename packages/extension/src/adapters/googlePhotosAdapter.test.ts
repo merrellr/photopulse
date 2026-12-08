@@ -155,4 +155,78 @@ describe('googlePhotosAdapter', () => {
     expect(res).toMatchObject({ restoredIds: ['AAA2'], failedIds: [] });
     expect(window.location.pathname).toBe('/');
   });
+
+  describe('selector diagnostic', () => {
+    const byKey = (report: Awaited<ReturnType<GooglePhotosAdapter['runSelectorDiagnostic']>>, key: string) =>
+      report.checks.find((c) => c.key === key)!;
+
+    it('is strictly read only: no DOM changes, clicks, scrolls or network', async () => {
+      const mutations: MutationRecord[] = [];
+      const observer = new MutationObserver((m) => mutations.push(...m));
+      observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+      const clicks = vi.spyOn(HTMLElement.prototype, 'click');
+      const events: string[] = [];
+      document.addEventListener('click', () => events.push('click'), { capture: true, signal: listeners.signal });
+      document.addEventListener('scroll', () => events.push('scroll'), { capture: true, signal: listeners.signal });
+      const fetchFn = vi.fn();
+      const readOnly = createGooglePhotosAdapter({ sleep, fetchFn });
+      const report = await readOnly.runSelectorDiagnostic();
+      await sleep();
+      observer.disconnect();
+      expect(report.readOnly).toBe(true);
+      expect(mutations).toHaveLength(0);
+      expect(clicks).not.toHaveBeenCalled();
+      expect(events).toEqual([]);
+      expect(fetchFn).not.toHaveBeenCalled();
+    });
+
+    it('reports matches on a healthy page', async () => {
+      const report = await adapter.runSelectorDiagnostic();
+      expect(report.verdict).toBe('READY');
+      expect(byKey(report, 'GRID_TILES')).toMatchObject({ status: 'FOUND', count: 4 });
+      expect(byKey(report, 'ITEM_IDS').samples[0]).toBe('AAA1');
+      expect(byKey(report, 'ITEM_DATES')).toMatchObject({ status: 'FOUND', samples: ['Sat, Dec 6, 2026', 'Fri, Dec 5, 2026'] });
+      expect(byKey(report, 'CHECKBOXES')).toMatchObject({ status: 'FOUND', count: 4 });
+      expect(byKey(report, 'ACCOUNT_BADGE').status).toBe('FOUND');
+      expect(byKey(report, 'TRASH_BUTTON').status).toBe('EXPECTED_HIDDEN');
+      expect(byKey(report, 'RESTORE_BUTTON').status).toBe('NOT_IN_VIEW');
+      expect(byKey(report, 'UNSAFE_CONTROLS')).toMatchObject({ status: 'INFO', count: 1 });
+      expect(JSON.stringify(report)).not.toContain('example.com');
+    });
+
+    it('falls back to backup selectors and says so', async () => {
+      document.querySelectorAll('[role="heading"]').forEach((h) => {
+        const h2 = document.createElement('h2');
+        h2.textContent = h.textContent;
+        h.replaceWith(h2);
+      });
+      document.querySelectorAll('[role="checkbox"]').forEach((cb) => cb.removeAttribute('role'));
+      const report = await adapter.runSelectorDiagnostic();
+      expect(byKey(report, 'ITEM_DATES')).toMatchObject({ status: 'FALLBACK', candidateIndex: 1 });
+      expect(byKey(report, 'CHECKBOXES')).toMatchObject({ status: 'FALLBACK', candidateIndex: 2 });
+      const scan = await adapter.scanNextBuckets({ type: 'SCAN_NEXT_BUCKETS', lookahead: 1, from: null, expectedAccountKey: accountKey, pacing });
+      expect(scan.buckets.map((b) => b.label)).toEqual(['Sat, Dec 6, 2026']);
+    });
+
+    it('flags missing grid tiles as needing tuning', async () => {
+      document.getElementById('grid')!.innerHTML = '<div>new layout</div>';
+      const report = await adapter.runSelectorDiagnostic();
+      expect(report.verdict).toBe('NEEDS_TUNING');
+      expect(byKey(report, 'GRID_TILES').status).toBe('MISSING');
+    });
+
+    it('a fallback selector never picks a control whose label is not an exact match', async () => {
+      const btn = document.getElementById('trash-btn')!;
+      btn.removeAttribute('aria-label');
+      btn.textContent = 'Move to trash';
+      // A decoy matching the broad fallback selector, with a near miss label.
+      const decoy = document.createElement('button');
+      decoy.setAttribute('aria-label', 'Move to trash forever');
+      document.getElementById('toolbar')!.prepend(decoy);
+      const decoyClick = vi.spyOn(decoy, 'click');
+      const res = await adapter.stageOrTrashItems({ type: 'STAGE_OR_TRASH_ITEMS', action: 'TRASH', items: [{ id: 'BBB2', bucketKey: '' }], expectedAccountKey: accountKey, pacing });
+      expect(res.succeededIds).toEqual(['BBB2']);
+      expect(decoyClick).not.toHaveBeenCalled();
+    });
+  });
 });

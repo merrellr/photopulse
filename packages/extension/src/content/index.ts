@@ -37,6 +37,8 @@ if (!window.__photopulseContentLoaded) {
         return adapter.stageOrTrashItems(request);
       case 'RESTORE_TRASH_ITEMS':
         return adapter.restoreTrashItems(request);
+      case 'RUN_SELECTOR_DIAGNOSTIC':
+        return adapter.runSelectorDiagnostic();
       case 'REQUEST_ADAPTER_STATUS': {
         const status = await adapter.getStatus();
         broadcast(status);

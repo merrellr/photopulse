@@ -1,25 +1,33 @@
 // googlePhotosAdapter.ts
 //
 // The ONLY file in PhotoPulse that touches the photos.google.com page: DOM queries,
-// scrolling, account identity, selection, trash triggers and trash restore.
-// Everything it returns is plain data (see shared/types.ts and shared/messages.ts).
+// scrolling, account identity, selection, trash triggers, trash restore and the read
+// only selector diagnostic. Everything it returns is plain data (see shared/).
 //
 // Safety rules enforced here:
 //  * Removal only ever uses Google Photos' own "Move to trash" action.
 //  * No selector for "Delete forever" or "Empty trash" exists, and every click target
-//    is checked against UNSAFE_LABEL before it is clicked.
+//    is checked against SELECTORS.unsafeLabel before it is clicked.
+//  * Destructive controls are found through fallback candidates, but a control is only
+//    used when its own label exactly matches the action (SELECTORS.actionLabels). A
+//    backup selector can widen the search; it can never change what gets clicked.
 //  * Every action verifies its own result and returns a typed failure instead of guessing.
 //  * Destructive actions refuse to run when the signed in account cannot be verified
 //    or does not match the session account, when the locale is unsupported, or when
 //    something other than our items is already selected.
+//  * runSelectorDiagnostic() only reads: no clicks, no scrolling, no attribute changes.
 //
-// NOTE: The selectors below were written against the public structure of Google Photos
-// and have NOT yet been verified against a saved copy of the live UI. Refresh
-// __fixtures__/ from the live site and adjust SELECTORS before relying on them.
+// NOTE: These selectors were written against the public structure of Google Photos and
+// have NOT yet been verified against the live UI. Use the dashboard's Check Page
+// Connection panel (RUN_SELECTOR_DIAGNOSTIC) on photos.google.com to see which candidates
+// match, then reorder or add candidates below.
 
 import { ADAPTER_TIMING, randomInRange } from '../config/throttle';
 import type {
   AdapterStatusEvent,
+  DiagnosticCheck,
+  DiagnosticCheckKey,
+  DiagnosticStatus,
   FetchItemMediaRequest,
   FetchItemMediaResult,
   FetchedMedia,
@@ -27,6 +35,7 @@ import type {
   RestoreTrashItemsResult,
   ScanNextBucketsRequest,
   ScanNextBucketsResult,
+  SelectorDiagnosticReport,
   StageOrTrashItemsRequest,
   StageOrTrashItemsResult,
 } from '../shared/messages';
@@ -42,38 +51,62 @@ import type {
 
 // ---------------------------------------------------------------------------
 // SELECTORS: update this block first when Google changes its UI.
+// Each entry in `candidates` is tried in order; the first one that matches wins.
+// Index 0 is the primary selector; later entries are fallbacks.
 // ---------------------------------------------------------------------------
 export const SELECTORS = {
-  /** Every photo or video tile links to its detail page. */
-  itemLink: 'a[href*="/photo/"]',
+  candidates: {
+    /** Every photo or video tile links to its detail page. */
+    itemLink: ['a[href*="/photo/"]', '[role="link"][href*="/photo/"]', '[data-media-key] a[href]'],
+    /** Container of one tile; checkbox and thumbnail live inside it. */
+    tileContainer: ['[role="listitem"]', '[data-item-id]', '[data-media-key]', 'div[jsaction]'],
+    thumbnailImg: ['img[src*="googleusercontent.com"]', 'img[data-src*="googleusercontent.com"]'],
+    checkbox: ['[role="checkbox"]', 'input[type="checkbox"]', '[aria-checked]'],
+    /** Date section headings that define buckets. */
+    bucketHeading: ['[role="heading"]', 'h2', 'h3', '[aria-level]'],
+    /** Account switcher button in the top bar. */
+    accountButton: [
+      'a[aria-label*="Google Account"]',
+      'a[href*="accounts.google.com/SignOutOptions"]',
+      '[aria-label*="@"]',
+    ],
+    /** Selection toolbar action that moves the selection to Trash. */
+    moveToTrashButton: [
+      '[aria-label="Move to trash"]',
+      '[data-tooltip="Move to trash"]',
+      // Broad fallbacks: only used when the control's own label is exactly "Move to trash".
+      'button',
+      '[role="button"]',
+    ],
+    /** Trash view toolbar action that restores the selection. */
+    restoreButton: ['[aria-label="Restore"]', '[data-tooltip="Restore"]', 'button', '[role="button"]'],
+    /** Confirmation dialog shown after Move to trash or Restore. */
+    dialog: ['[role="dialog"]', '[role="alertdialog"]'],
+    dialogButton: ['button', '[role="button"]'],
+    trashNavLink: ['a[href$="/trash"]', 'a[href*="/trash"]'],
+    libraryNavLink: ['a[href="/"]', 'a[href="./"]', 'a[href$="photos.google.com/"]'],
+    /** Used only by the diagnostic to count permanent delete controls (never clicked). */
+    anyControl: ['button', '[role="button"]', '[role="menuitem"]'],
+  },
+  /** A destructive control is used only when its label matches exactly (English UI). */
+  actionLabels: {
+    moveToTrashButton: /^move to trash$/i,
+    restoreButton: /^restore$/i,
+  },
+  confirmTrashLabel: /^move to trash$/i,
+  confirmRestoreLabel: /^restore$/i,
   itemIdFromHref: /\/photo\/([^/?#]+)/,
-  /** Container of one tile; checkbox and thumbnail live inside it. */
-  tileContainer: '[role="listitem"], [data-item-id], div[jsaction]',
-  thumbnailImg: 'img[src*="googleusercontent.com"]',
   thumbnailBgAttr: 'style',
   thumbnailBgUrl: /url\(["']?(https:\/\/[^"')]*googleusercontent\.com[^"')]*)["']?\)/,
-  checkbox: '[role="checkbox"]',
-  /** Date section headings that define buckets. */
-  bucketHeading: '[role="heading"], h2, h3',
   videoLabelHint: /\bvideo\b/i,
-  /** Account switcher button in the top bar. */
-  accountButton: 'a[aria-label*="Google Account"], a[href*="accounts.google.com/SignOutOptions"]',
   emailPattern: /[A-Za-z0-9._%+]+@[A-Za-z0-9.]+\.[A-Za-z]{2,}/,
-  /** Selection toolbar action that moves the selection to Trash (English UI). */
-  moveToTrashButton: '[aria-label="Move to trash"], [data-tooltip="Move to trash"]',
-  /** Confirmation dialog shown after Move to trash or Restore. */
-  dialog: '[role="dialog"], [role="alertdialog"]',
-  dialogButton: 'button, [role="button"]',
-  confirmTrashLabel: /^move to trash$/i,
-  /** Trash view toolbar action that restores the selection (English UI). */
-  restoreButton: '[aria-label="Restore"], [data-tooltip="Restore"]',
-  confirmRestoreLabel: /^restore$/i,
-  trashNavLink: 'a[href$="/trash"]',
-  libraryNavLink: 'a[href="/"], a[href="./"], a[href$="photos.google.com/"]',
   trashPath: /\/trash\/?$/,
   /** Any control whose label matches this is NEVER clicked. */
   unsafeLabel: /forever|permanent|empty trash|delete all/i,
 } as const;
+
+export type SelectorKey = keyof typeof SELECTORS.candidates;
+type ActionKey = keyof typeof SELECTORS.actionLabels;
 
 /** Destructive actions are only enabled for UI languages whose labels we match. */
 export const SUPPORTED_LOCALES = ['en'];
@@ -106,6 +139,8 @@ export interface GooglePhotosAdapter {
   fetchItemMedia(req: FetchItemMediaRequest): Promise<FetchItemMediaResult>;
   stageOrTrashItems(req: StageOrTrashItemsRequest): Promise<StageOrTrashItemsResult>;
   restoreTrashItems(req: RestoreTrashItemsRequest): Promise<RestoreTrashItemsResult>;
+  /** Read only: reports which selectors match. Never clicks, scrolls or edits the page. */
+  runSelectorDiagnostic(): Promise<SelectorDiagnosticReport>;
   cancel(): void;
   /** Calls onChange with a fresh status whenever view, account or busy state changes. */
   watchStatus(onChange: (status: AdapterStatusEvent) => void): () => void;
@@ -134,6 +169,45 @@ export function createGooglePhotosAdapter(partial: Partial<AdapterEnv> = {}): Go
   let statusListener: ((s: AdapterStatusEvent) => void) | null = null;
   /** Items seen during scans, so fetch and trash can find thumbnails and buckets later. */
   const seen = new Map<string, PhotoItem>();
+
+  // ----- selector resolution with fallbacks (read only) ----------------------
+
+  /** querySelectorAll that treats an unsupported selector as "no match" instead of throwing. */
+  const queryAll = (root: ParentNode, selector: string): Element[] => {
+    try {
+      return Array.from(root.querySelectorAll(selector));
+    } catch {
+      return [];
+    }
+  };
+  const closestSafe = (el: Element, selector: string): Element | null => {
+    try {
+      return el.closest(selector);
+    } catch {
+      return null;
+    }
+  };
+
+  /** First candidate with at least one match wins. */
+  function resolve(key: SelectorKey, root: ParentNode = doc): { elements: Element[]; candidateIndex: number | null } {
+    const list = SELECTORS.candidates[key];
+    for (let i = 0; i < list.length; i++) {
+      const elements = queryAll(root, list[i]);
+      if (elements.length) return { elements, candidateIndex: i };
+    }
+    return { elements: [], candidateIndex: null };
+  }
+  const all = (key: SelectorKey, root: ParentNode = doc) => resolve(key, root).elements;
+  /** Every candidate's matches combined, without duplicates. Used to find a known item. */
+  const allUnion = (key: SelectorKey, root: ParentNode = doc) =>
+    Array.from(new Set(SELECTORS.candidates[key].flatMap((sel) => queryAll(root, sel))));
+  const closestAny = (el: Element, key: SelectorKey): Element | null => {
+    for (const sel of SELECTORS.candidates[key]) {
+      const hit = closestSafe(el, sel);
+      if (hit) return hit;
+    }
+    return null;
+  };
 
   // ----- small helpers ------------------------------------------------------
 
@@ -181,6 +255,24 @@ export function createGooglePhotosAdapter(partial: Partial<AdapterEnv> = {}): Go
     (el as HTMLElement).click();
   }
 
+  /**
+   * Finds a destructive control across all candidates, but only returns one whose label
+   * exactly matches the action and is not a permanent delete control.
+   */
+  function findActionControl(key: ActionKey, onlyVisible: boolean): { el: Element | null; candidateIndex: number | null; present: boolean } {
+    const list = SELECTORS.candidates[key];
+    let present = false;
+    for (let i = 0; i < list.length; i++) {
+      for (const el of queryAll(doc, list[i])) {
+        const label = labelOf(el);
+        if (!SELECTORS.actionLabels[key].test(label) || SELECTORS.unsafeLabel.test(label)) continue;
+        present = true;
+        if (!onlyVisible || isVisible(el)) return { el, candidateIndex: i, present };
+      }
+    }
+    return { el: null, candidateIndex: null, present };
+  }
+
   async function sha256Hex(text: string): Promise<string | null> {
     const subtle = env.win.crypto?.subtle;
     if (!subtle) return null;
@@ -189,7 +281,7 @@ export function createGooglePhotosAdapter(partial: Partial<AdapterEnv> = {}): Go
   }
 
   async function readAccount(): Promise<AccountIdentity> {
-    for (const el of Array.from(doc.querySelectorAll(SELECTORS.accountButton))) {
+    for (const el of allUnion('accountButton')) {
       const match = labelOf(el).match(SELECTORS.emailPattern) ?? (el.getAttribute('title') || '').match(SELECTORS.emailPattern);
       if (match) {
         const hash = await sha256Hex(match[0].toLowerCase());
@@ -214,21 +306,20 @@ export function createGooglePhotosAdapter(partial: Partial<AdapterEnv> = {}): Go
     return m ? m[1] : null;
   };
 
-  const tileOf = (link: Element): Element => link.closest(SELECTORS.tileContainer) ?? link;
+  const tileOf = (link: Element): Element => closestAny(link, 'tileContainer') ?? link;
 
-  const findLink = (id: string): Element | null =>
-    Array.from(doc.querySelectorAll(SELECTORS.itemLink)).find((a) => itemIdFromLink(a) === id) ?? null;
+  const findLink = (id: string): Element | null => allUnion('itemLink').find((a) => itemIdFromLink(a) === id) ?? null;
 
-  const checkboxOf = (link: Element): Element | null =>
-    tileOf(link).querySelector(SELECTORS.checkbox) ?? link.querySelector(SELECTORS.checkbox);
+  const checkboxOf = (link: Element): Element | null => all('checkbox', tileOf(link))[0] ?? all('checkbox', link)[0] ?? null;
 
-  const isChecked = (cb: Element | null) => cb?.getAttribute('aria-checked') === 'true';
+  const isChecked = (cb: Element | null) =>
+    cb?.getAttribute('aria-checked') === 'true' || (cb instanceof HTMLInputElement && cb.type === 'checkbox' && cb.checked);
 
   function thumbnailOf(link: Element): string | null {
     const tile = tileOf(link);
-    const img = tile.querySelector(SELECTORS.thumbnailImg) ?? link.querySelector(SELECTORS.thumbnailImg);
-    if (img) return img.getAttribute('src');
-    for (const el of [link, ...Array.from(tile.querySelectorAll('[style]'))]) {
+    const img = all('thumbnailImg', tile)[0] ?? all('thumbnailImg', link)[0];
+    if (img) return img.getAttribute('src') || img.getAttribute('data-src');
+    for (const el of [link, ...queryAll(tile, '[style]')]) {
       const m = (el.getAttribute(SELECTORS.thumbnailBgAttr) || '').match(SELECTORS.thumbnailBgUrl);
       if (m) return m[1];
     }
@@ -240,17 +331,17 @@ export function createGooglePhotosAdapter(partial: Partial<AdapterEnv> = {}): Go
     return { key: text.toLowerCase(), label: text };
   };
 
+  const headings = () => all('bucketHeading').filter((h) => (h.textContent || '').trim().length > 0);
+
   /** Reads all currently rendered tiles and assigns each to the nearest heading above it. */
   function readVisibleGrid(): PhotoItem[] {
-    const headings = Array.from(doc.querySelectorAll(SELECTORS.bucketHeading)).filter(
-      (h) => (h.textContent || '').trim().length > 0,
-    );
+    const hs = headings();
     const items: PhotoItem[] = [];
-    for (const link of Array.from(doc.querySelectorAll(SELECTORS.itemLink))) {
+    for (const link of all('itemLink')) {
       const id = itemIdFromLink(link);
       if (!id) continue;
       let bucket = { key: 'unsorted', label: '' };
-      for (const h of headings) {
+      for (const h of hs) {
         // Heading precedes the link in document order.
         if (h.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING) bucket = headingKey(h);
         else break;
@@ -268,18 +359,19 @@ export function createGooglePhotosAdapter(partial: Partial<AdapterEnv> = {}): Go
     return items;
   }
 
-  function scrollContainer(): HTMLElement {
-    const first = doc.querySelector(SELECTORS.itemLink);
+  /** Finds the element that scrolls the grid. Read only. */
+  function findScrollContainer(): { el: HTMLElement; isDocument: boolean } {
+    const first = all('itemLink')[0];
     for (let el = first?.parentElement ?? null; el; el = el.parentElement) {
       const style = env.win.getComputedStyle?.(el);
-      if (style && /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight) return el;
+      if (style && /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight) return { el, isDocument: false };
     }
-    return (doc.scrollingElement as HTMLElement) ?? doc.documentElement;
+    return { el: (doc.scrollingElement as HTMLElement) ?? doc.documentElement, isDocument: true };
   }
 
   /** Scrolls one step. Returns false when the container did not move (end reached). */
   async function scrollStep(direction: 1 | -1, pacing: Pacing): Promise<boolean> {
-    const el = scrollContainer();
+    const { el } = findScrollContainer();
     const before = el.scrollTop;
     el.scrollTop = before + direction * Math.max(200, Math.round(el.clientHeight * 0.85));
     el.dispatchEvent(new Event('scroll'));
@@ -305,17 +397,14 @@ export function createGooglePhotosAdapter(partial: Partial<AdapterEnv> = {}): Go
   }
 
   const visibleCheckedIds = (): string[] =>
-    Array.from(doc.querySelectorAll(SELECTORS.itemLink))
+    allUnion('itemLink')
       .filter((a) => isChecked(checkboxOf(a)))
       .map((a) => itemIdFromLink(a))
       .filter((id): id is string => !!id);
 
-  const selectionToolbarOpen = (selector: string) =>
-    Array.from(doc.querySelectorAll(selector)).some((el) => isVisible(el));
-
   /** Selects exactly the given ids. Returns those that could not be selected. */
-  async function selectExactly(ids: string[], pacing: Pacing, gen: number, actionSelector: string) {
-    if (visibleCheckedIds().length > 0 || selectionToolbarOpen(actionSelector)) fail('SELECTION_NOT_EMPTY');
+  async function selectExactly(ids: string[], pacing: Pacing, gen: number, action: ActionKey) {
+    if (visibleCheckedIds().length > 0 || findActionControl(action, true).el) fail('SELECTION_NOT_EMPTY');
     const selected: string[] = [];
     const failed: string[] = [];
     for (const id of ids) {
@@ -347,20 +436,16 @@ export function createGooglePhotosAdapter(partial: Partial<AdapterEnv> = {}): Go
   }
 
   function findDialogButton(label: RegExp): Element | null {
-    for (const dialog of Array.from(doc.querySelectorAll(SELECTORS.dialog)).filter(isVisible)) {
-      const btn = Array.from(dialog.querySelectorAll(SELECTORS.dialogButton)).find((b) => label.test(labelOf(b)));
+    for (const dialog of allUnion('dialog').filter(isVisible)) {
+      const btn = allUnion('dialogButton', dialog).find((b) => label.test(labelOf(b)) && !SELECTORS.unsafeLabel.test(labelOf(b)));
       if (btn) return btn;
     }
     return null;
   }
 
   /** Runs the toolbar action, confirms its dialog when one appears, and verifies tiles left the grid. */
-  async function runToolbarAction(toolbarSelector: string, confirmLabel: RegExp, ids: string[], gen: number) {
-    const button = await waitFor(
-      () => Array.from(doc.querySelectorAll(toolbarSelector)).find(isVisible) ?? null,
-      ADAPTER_TIMING.elementTimeoutMs,
-      gen,
-    );
+  async function runToolbarAction(action: ActionKey, confirmLabel: RegExp, ids: string[], gen: number) {
+    const button = await waitFor(() => findActionControl(action, true).el, ADAPTER_TIMING.elementTimeoutMs, gen);
     safeClick(button);
     // Some flows confirm in a dialog, some act immediately. Wait for either.
     const confirm = await waitFor(
@@ -381,11 +466,11 @@ export function createGooglePhotosAdapter(partial: Partial<AdapterEnv> = {}): Go
 
   async function goToView(view: 'TRASH' | 'LIBRARY', gen: number) {
     if (currentView() === view) return;
-    const link = doc.querySelector(view === 'TRASH' ? SELECTORS.trashNavLink : SELECTORS.libraryNavLink);
+    const link = all(view === 'TRASH' ? 'trashNavLink' : 'libraryNavLink')[0];
     if (!link) fail('WRONG_VIEW', `no navigation link to ${view}`);
     safeClick(link!);
     await waitFor(() => currentView() === view, ADAPTER_TIMING.elementTimeoutMs, gen);
-    await waitFor(() => doc.querySelector(SELECTORS.itemLink) ?? (view === 'TRASH' ? 'EMPTY' : null), ADAPTER_TIMING.elementTimeoutMs, gen);
+    await waitFor(() => all('itemLink')[0] ?? (view === 'TRASH' ? 'EMPTY' : null), ADAPTER_TIMING.elementTimeoutMs, gen);
   }
 
   async function guarded<T>(work: (gen: number) => Promise<T>): Promise<T> {
@@ -420,6 +505,98 @@ export function createGooglePhotosAdapter(partial: Partial<AdapterEnv> = {}): Go
 
   async function emitStatus() {
     if (statusListener) statusListener(await getStatus());
+  }
+
+  // ----- read only selector diagnostic ----------------------------------------
+
+  async function runSelectorDiagnostic(): Promise<SelectorDiagnosticReport> {
+    const view = currentView();
+    const account = await readAccount();
+    const checks: DiagnosticCheck[] = [];
+
+    const counts = (key: SelectorKey) =>
+      SELECTORS.candidates[key].map((selector) => ({ selector, count: queryAll(doc, selector).length }));
+    const statusFor = (index: number | null): DiagnosticStatus => (index === null ? 'MISSING' : index === 0 ? 'FOUND' : 'FALLBACK');
+    const add = (key: DiagnosticCheckKey, status: DiagnosticStatus, count: number, candidateIndex: number | null, candidates: DiagnosticCheck['candidates'], samples: string[] = []) =>
+      checks.push({ key, status, count, candidateIndex, candidates, samples });
+    /** Masks an id so reports can be shared without exposing full media keys. */
+    const mask = (id: string) => (id.length > 6 ? `${id.slice(0, 4)}…${id.slice(-2)}` : id);
+
+    const tiles = resolve('itemLink');
+    add('GRID_TILES', statusFor(tiles.candidateIndex), tiles.elements.length, tiles.candidateIndex, counts('itemLink'));
+
+    const ids = tiles.elements.map(itemIdFromLink).filter((id): id is string => !!id);
+    add('ITEM_IDS', tiles.elements.length ? (ids.length ? statusFor(tiles.candidateIndex) : 'MISSING') : 'MISSING', ids.length, tiles.candidateIndex,
+      [{ selector: SELECTORS.itemIdFromHref.source, count: ids.length }], ids.slice(0, 3).map(mask));
+
+    const thumbs = tiles.elements.filter((l) => thumbnailOf(l));
+    add('THUMBNAILS', thumbs.length ? 'FOUND' : 'MISSING', thumbs.length, null, counts('thumbnailImg'));
+
+    const dates = resolve('bucketHeading');
+    const dateTexts = dates.elements.map((h) => (h.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    add('ITEM_DATES', dateTexts.length ? statusFor(dates.candidateIndex) : 'MISSING', dateTexts.length, dates.candidateIndex,
+      counts('bucketHeading'), dateTexts.slice(0, 3).map((t) => t.slice(0, 40)));
+
+    const tileBoxes = tiles.elements.map((l) => ({ cb: checkboxOf(l), l }));
+    const withBox = tileBoxes.filter((t) => t.cb);
+    const boxIndex = withBox.length ? resolve('checkbox', tileOf(withBox[0].l)).candidateIndex : null;
+    add('CHECKBOXES', withBox.length ? statusFor(boxIndex) : 'MISSING', withBox.length, boxIndex, counts('checkbox'));
+    const selectionActive = withBox.some((t) => isChecked(t.cb));
+
+    const acct = resolve('accountButton');
+    add('ACCOUNT_BADGE', account.status === 'VERIFIED' ? statusFor(acct.candidateIndex ?? 0) : acct.elements.length ? 'FALLBACK' : 'MISSING',
+      acct.elements.length, acct.candidateIndex, counts('accountButton'), [account.status === 'VERIFIED' ? 'verified' : 'unverified']);
+
+    for (const [key, action, ownView] of [
+      ['TRASH_BUTTON', 'moveToTrashButton', 'LIBRARY'],
+      ['RESTORE_BUTTON', 'restoreButton', 'TRASH'],
+    ] as const) {
+      const ctl = findActionControl(action, false);
+      const visible = findActionControl(action, true);
+      const status: DiagnosticStatus =
+        view !== ownView ? 'NOT_IN_VIEW'
+        : visible.el ? statusFor(visible.candidateIndex)
+        : !selectionActive ? 'EXPECTED_HIDDEN'
+        : ctl.present ? 'EXPECTED_HIDDEN'
+        : 'MISSING';
+      add(key, status, visible.el ? 1 : 0, visible.candidateIndex, counts(action), [ctl.present ? 'present' : 'absent']);
+    }
+
+    const trashLink = resolve('trashNavLink');
+    add('TRASH_LINK', statusFor(trashLink.candidateIndex), trashLink.elements.length, trashLink.candidateIndex, counts('trashNavLink'));
+
+    const scroll = findScrollContainer();
+    add('SCROLL_AREA', tiles.elements.length ? (scroll.isDocument ? 'FALLBACK' : 'FOUND') : 'MISSING', 1, scroll.isDocument ? 1 : 0, []);
+
+    add('PAGE_LANGUAGE', localeSupported() ? 'FOUND' : 'MISSING', 1, null, [], [locale() || 'unknown']);
+
+    const unsafe = allUnion('anyControl').filter((el) => SELECTORS.unsafeLabel.test(labelOf(el)));
+    add('UNSAFE_CONTROLS', 'INFO', unsafe.length, null, counts('anyControl'));
+
+    const ok = (k: DiagnosticCheckKey) => {
+      const s = checks.find((c) => c.key === k)!.status;
+      return s === 'FOUND' || s === 'FALLBACK';
+    };
+    const trashOk = (k: DiagnosticCheckKey) => checks.find((c) => c.key === k)!.status !== 'MISSING';
+    const verdict =
+      view === 'OTHER' ? 'NOT_ON_GOOGLE_PHOTOS'
+      : !(ok('GRID_TILES') && ok('ITEM_IDS') && ok('ITEM_DATES')) ? 'NEEDS_TUNING'
+      : ok('CHECKBOXES') && ok('ACCOUNT_BADGE') && account.status === 'VERIFIED' && localeSupported() && trashOk('TRASH_BUTTON') && trashOk('RESTORE_BUTTON')
+        ? 'READY'
+        : 'SCAN_ONLY';
+
+    return {
+      readOnly: true,
+      at: Date.now(),
+      path: env.win.location.pathname,
+      view,
+      locale: locale(),
+      localeSupported: localeSupported(),
+      account,
+      selectionActive,
+      checks,
+      verdict,
+    };
   }
 
   // ----- public operations --------------------------------------------------
@@ -523,13 +700,13 @@ export function createGooglePhotosAdapter(partial: Partial<AdapterEnv> = {}): Go
     return guarded(async (gen) => {
       await assertSafeToAct(req.expectedAccountKey, 'LIBRARY', true);
       const ids = req.items.map((i) => i.id);
-      const { selected, failed } = await selectExactly(ids, req.pacing, gen, SELECTORS.moveToTrashButton);
+      const { selected, failed } = await selectExactly(ids, req.pacing, gen, 'moveToTrashButton');
       if (req.action === 'STAGE') return { action: 'STAGE', succeededIds: selected, failedIds: failed };
       if (selected.length === 0) {
         return { action: 'TRASH', succeededIds: [], failedIds: ids, error: { code: 'ELEMENT_NOT_FOUND' } };
       }
       await assertSafeToAct(req.expectedAccountKey, 'LIBRARY', true);
-      const result = await runToolbarAction(SELECTORS.moveToTrashButton, SELECTORS.confirmTrashLabel, selected, gen);
+      const result = await runToolbarAction('moveToTrashButton', SELECTORS.confirmTrashLabel, selected, gen);
       if (result.failed.length > 0) await clearSelection(gen);
       return {
         action: 'TRASH',
@@ -546,9 +723,9 @@ export function createGooglePhotosAdapter(partial: Partial<AdapterEnv> = {}): Go
       const startedIn = currentView();
       await goToView('TRASH', gen);
       await assertSafeToAct(req.expectedAccountKey, 'TRASH', true);
-      const { selected, failed } = await selectExactly(req.ids, req.pacing, gen, SELECTORS.restoreButton);
+      const { selected, failed } = await selectExactly(req.ids, req.pacing, gen, 'restoreButton');
       if (selected.length === 0) return { restoredIds: [], failedIds: req.ids, error: { code: 'ELEMENT_NOT_FOUND' } };
-      const result = await runToolbarAction(SELECTORS.restoreButton, SELECTORS.confirmRestoreLabel, selected, gen);
+      const result = await runToolbarAction('restoreButton', SELECTORS.confirmRestoreLabel, selected, gen);
       if (result.failed.length > 0) await clearSelection(gen);
       // Go back to the library so scanning can continue where the user was.
       else if (startedIn === 'LIBRARY') await goToView('LIBRARY', gen);
@@ -585,6 +762,7 @@ export function createGooglePhotosAdapter(partial: Partial<AdapterEnv> = {}): Go
     fetchItemMedia,
     stageOrTrashItems,
     restoreTrashItems,
+    runSelectorDiagnostic,
     watchStatus,
     cancel() {
       cancelGeneration++;

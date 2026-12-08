@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createChromeAdapterClient } from '../core/adapterClient';
+import { chromeReminderScheduler } from '../reminders/reminders';
 import { PhotoPulseEngine } from '../core/engine';
 import { chromeLocalStore } from '../storage/kv';
 import { createScoringClient } from '../workers/scoringClient';
@@ -13,6 +14,7 @@ const engine = new PhotoPulseEngine({
   adapter: createChromeAdapterClient(),
   // Workers are created lazily, only after the startup question is answered and a scan starts.
   createScoring: (concurrency) => createScoringClient(concurrency),
+  reminders: chromeReminderScheduler(),
   // Fallback when the content script could not read a thumbnail: the extension page
   // fetches it from Google's image host using its host permission. No other network use.
   fetchImage: async (url) => {

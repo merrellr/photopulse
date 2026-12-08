@@ -6,17 +6,20 @@
 // starts a scan. Pause, or any failure, halts everything immediately.
 
 import { SENSITIVITY_PROFILES, DEFAULT_WEIGHTS } from '../config/sensitivity';
-import { BACKOFF, SCORING_THUMB_EDGE, THROTTLE_PROFILES, pickLookahead, randomInRange } from '../config/throttle';
-import type { AdapterStatusEvent } from '../shared/messages';
+import { BACKOFF, COLLAGE_THUMB_EDGE, SCORING_THUMB_EDGE, THROTTLE_PROFILES, pickLookahead, randomInRange } from '../config/throttle';
+import { collageEligibleGroups } from '../collage/eligibility';
+import { LAYOUT_SPECS } from '../collage/layouts';
+import type { CollageSource } from '../collage/types';
+import { noopReminderScheduler, type ReminderScheduler } from '../reminders/reminders';
+import type { AdapterStatusEvent, SelectorDiagnosticReport } from '../shared/messages';
 import type { AdapterErrorCode, ItemMetrics, PhotoItem, ScanCursor } from '../shared/types';
 import type { KeyValueStore } from '../storage/kv';
 import { EMPTY_STATS, clearSession, loadSession, saveSession, type SavedSession, type SessionStats } from '../storage/session';
+import { applyRetention } from '../storage/retention';
 import { loadSettings, saveSettings, type Settings } from '../storage/settings';
 import {
   appendTrashBatch,
   clearAllEntries,
-  clearEntriesOlderThan,
-  loadTrashLog,
   markRestored,
   trashLogToCsv,
   trashLogToJson,
@@ -27,7 +30,7 @@ import type { ScoringClient } from '../workers/scoringClient';
 import { AdapterCallError, type AdapterClient } from './adapterClient';
 import { classifyCategory, qualityFlags } from './classify';
 import { buildGroups } from './grouping';
-import { initialKeepers, nudgeWeights, suggestKeepers } from './keeper';
+import { initialKeepers, nudgeWeights, rankItems, suggestKeepers } from './keeper';
 import { startupPrompt, type StartupChoice, type StartupPrompt } from './startup';
 import type { ReviewGroup, ReviewItem } from './types';
 
@@ -50,6 +53,9 @@ export interface EngineState {
   trashInFlight: boolean;
   restoringBatchId: string | null;
   faceModel: 'UNKNOWN' | 'LOADED' | 'UNAVAILABLE';
+  diagnostic: { running: boolean; report: SelectorDiagnosticReport | null; error: AdapterErrorCode | null };
+  /** Set when an action was refused because safe test mode is on. */
+  safeTestBlocked: boolean;
 }
 
 export interface EngineDeps {
@@ -58,6 +64,8 @@ export interface EngineDeps {
   createScoring: (concurrency: number) => ScoringClient;
   /** Turns a fetched thumbnail URL into bytes when the content script could not read them. */
   fetchImage: (url: string) => Promise<Blob>;
+  /** Keeps 60 day reminder alarms in step with the Trash Log. */
+  reminders?: ReminderScheduler;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -75,10 +83,12 @@ export class PhotoPulseEngine {
   private backoff = 1;
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
+  private readonly reminders: ReminderScheduler;
 
   constructor(private readonly deps: EngineDeps) {
     this.now = deps.now ?? Date.now;
     this.sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    this.reminders = deps.reminders ?? noopReminderScheduler;
     this.state = {
       phase: 'LOADING',
       startup: null,
@@ -94,6 +104,8 @@ export class PhotoPulseEngine {
       trashInFlight: false,
       restoringBatchId: null,
       faceModel: 'UNKNOWN',
+      diagnostic: { running: false, report: null, error: null },
+      safeTestBlocked: false,
     };
   }
 
@@ -117,7 +129,9 @@ export class PhotoPulseEngine {
 
   async init() {
     const { store, adapter } = this.deps;
-    const [settings, session, trashLog] = await Promise.all([loadSettings(store), loadSession(store), loadTrashLog(store)]);
+    const [settings, session] = await Promise.all([loadSettings(store), loadSession(store)]);
+    const trashLog = await applyRetention(store, settings, this.now());
+    void this.reminders.sync(trashLog, settings, this.now()).catch(() => undefined);
     adapter.onStatus((status) => this.onAdapterStatus(status));
     const status = await this.requestStatus();
     const prompt = startupPrompt(session, status?.account ?? null);
@@ -428,8 +442,16 @@ export class PhotoPulseEngine {
   }
 
   /** CONFIRM mode (and screenshots in AUTO): the explicit click that sends ready items to Trash. */
+  /** Safe test mode refuses every trash and restore action. */
+  private blockedBySafeTest(): boolean {
+    if (!this.state.settings.safeTestMode) return false;
+    this.set({ safeTestBlocked: true });
+    return true;
+  }
+
   async moveReadyToTrash() {
     if (!this.startupResolved || this.state.trashInFlight || this.state.phase === 'PAUSED') return;
+    if (this.blockedBySafeTest()) return;
     const ids = [...this.state.readyForTrash];
     if (!ids.length) return;
     await this.trashIds(ids, 'CONFIRM', (done) =>
@@ -439,6 +461,7 @@ export class PhotoPulseEngine {
 
   private async drainAutoQueue() {
     if (!this.canWork || this.state.trashInFlight || !this.state.autoQueue.length) return;
+    if (this.blockedBySafeTest()) return;
     await this.trashIds([...this.state.autoQueue], 'AUTO', (done) =>
       this.set({ autoQueue: this.state.autoQueue.filter((id) => !done.includes(id)) }),
     );
@@ -455,7 +478,7 @@ export class PhotoPulseEngine {
     this.set({ trashInFlight: true });
     try {
       for (let i = 0; i < ids.length; i += profile.trashBatchSize) {
-        if (!this.canWork) return;
+        if (!this.canWork || this.state.settings.safeTestMode) return;
         const index = this.itemIndex();
         const batch = ids.slice(i, i + profile.trashBatchSize).filter((id) => index.has(id));
         if (!batch.length) continue;
@@ -474,7 +497,7 @@ export class PhotoPulseEngine {
         }
         const trashed = result.succeededIds;
         if (trashed.length) {
-          const log = await appendTrashBatch(this.deps.store, {
+          await appendTrashBatch(this.deps.store, {
             batchId: `b${this.now().toString(36)}${i}`,
             createdAt: this.now(),
             accountKey: this.sessionAccountKey,
@@ -489,7 +512,8 @@ export class PhotoPulseEngine {
           });
           removeFromQueue(trashed);
           this.markTrashed(trashed);
-          this.set({ trashLog: log, stats: { ...this.state.stats, trashed: this.state.stats.trashed + trashed.length } });
+          this.set({ stats: { ...this.state.stats, trashed: this.state.stats.trashed + trashed.length } });
+          await this.afterLogChange();
           await this.persist(false);
         }
         if (result.failedIds.length || result.error) {
@@ -521,6 +545,7 @@ export class PhotoPulseEngine {
   async undoBatch(batchId: string) {
     const batch = this.state.trashLog.find((b) => b.batchId === batchId);
     if (!batch || this.state.restoringBatchId || this.state.trashInFlight) return;
+    if (this.blockedBySafeTest()) return;
     const ids = undoableIds(batch, this.now());
     if (!ids.length) return;
     const profile = THROTTLE_PROFILES[this.state.settings.throttle];
@@ -541,7 +566,8 @@ export class PhotoPulseEngine {
           return;
         }
         if (result.restoredIds.length) {
-          this.set({ trashLog: await markRestored(this.deps.store, batchId, result.restoredIds, this.now()) });
+          await markRestored(this.deps.store, batchId, result.restoredIds, this.now());
+          await this.afterLogChange();
         }
         if (result.failedIds.length || result.error) {
           this.halt(result.error?.code ?? 'VERIFY_FAILED');
@@ -561,12 +587,68 @@ export class PhotoPulseEngine {
       : { filename: `photopulse_trash_log_${stamp}.csv`, mimeType: 'text/csv', text: trashLogToCsv(this.state.trashLog) };
   }
 
-  async clearLogOlderThan(days: number) {
-    this.set({ trashLog: await clearEntriesOlderThan(this.deps.store, days, this.now()) });
+  async clearLogAll() {
+    await clearAllEntries(this.deps.store);
+    await this.afterLogChange();
   }
 
-  async clearLogAll() {
-    this.set({ trashLog: await clearAllEntries(this.deps.store) });
+  /** Applies retention and keeps reminder alarms in step after any Trash Log change. */
+  private async afterLogChange() {
+    const kept = await applyRetention(this.deps.store, this.state.settings, this.now());
+    this.set({ trashLog: kept });
+    await this.reminders.sync(kept, this.state.settings, this.now()).catch(() => undefined);
+  }
+
+  // ----- selector diagnostic (read only) ----------------------------------------------
+
+  async runDiagnostic() {
+    if (this.state.diagnostic.running) return;
+    this.set({ diagnostic: { ...this.state.diagnostic, running: true, error: null } });
+    try {
+      const report = await this.deps.adapter.send({ type: 'RUN_SELECTOR_DIAGNOSTIC' });
+      this.set({ diagnostic: { running: false, report, error: null } });
+    } catch (err) {
+      const code = err instanceof AdapterCallError ? err.error.code : 'UNKNOWN';
+      this.set({ diagnostic: { running: false, report: null, error: code } });
+    }
+  }
+
+  // ----- collages -------------------------------------------------------------------------
+
+  collageGroups() {
+    return collageEligibleGroups(this.state.groups);
+  }
+
+  /**
+   * Images for a collage, best photo first (keepers, then by keeper score). Uses the
+   * adapter for larger thumbnails when the tile is still on the page, otherwise the
+   * stored thumbnail URL through the extension's host permission.
+   */
+  async collageSources(groupId: string): Promise<CollageSource[]> {
+    const group = this.state.groups.find((g) => g.id === groupId);
+    if (!group) return [];
+    const max = Math.max(...Object.values(LAYOUT_SPECS).map((s) => s.maxImages));
+    const ranked = rankItems(group, this.state.settings.weights);
+    const ordered = [...ranked.filter((i) => group.keeperIds.includes(i.id)), ...ranked.filter((i) => !group.keeperIds.includes(i.id))].slice(0, max);
+    let media: { id: string; base64: string | null; mimeType: string | null; url: string | null }[] = [];
+    try {
+      media = (await this.deps.adapter.send({ type: 'FETCH_ITEM_MEDIA', ids: ordered.map((i) => i.id), maxEdge: COLLAGE_THUMB_EDGE })).media;
+    } catch {
+      media = [];
+    }
+    const sources: CollageSource[] = [];
+    for (const item of ordered) {
+      const m = media.find((x) => x.id === item.id);
+      try {
+        const image = m?.base64
+          ? base64ToBlob(m.base64, m.mimeType ?? 'image/jpeg')
+          : await this.deps.fetchImage(m?.url ?? item.thumbUrl ?? '');
+        sources.push({ id: item.id, image, faceBoxes: item.metrics?.faceBoxes ?? [] });
+      } catch {
+        // Skip photos whose image could not be loaded.
+      }
+    }
+    return sources;
   }
 
   // ----- settings ------------------------------------------------------------------
@@ -586,8 +668,13 @@ export class PhotoPulseEngine {
     }
     if (patch.throttle && this.scoring) this.scoring.resize(THROTTLE_PROFILES[settings.throttle].workerConcurrency);
     // Turning AUTO on never touches items confirmed earlier: they stay in readyForTrash.
-    this.set({ settings, groups });
+    this.set({ settings, groups, safeTestBlocked: patch.safeTestMode === false ? false : this.state.safeTestBlocked });
     await saveSettings(this.deps.store, settings);
+    const retentionChanged = 'retentionMode' in patch || 'manualRetentionDays' in patch;
+    const remindersChanged = 'remindersEnabled' in patch || 'reminderLeadDays' in patch;
+    if (retentionChanged || remindersChanged) await this.afterLogChange();
+    // Leaving safe test mode lets confirmed AUTO items continue.
+    if (patch.safeTestMode === false) void this.drainAutoQueue();
   }
 
   // ----- persistence -------------------------------------------------------------
