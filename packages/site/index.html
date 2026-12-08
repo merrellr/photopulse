@@ -14,6 +14,7 @@
     <header class="site-header">
       <a class="brand" href="/">PhotoPulse</a>
       <nav>
+        <a href="/install.html">Install guide</a>
         <a href="/sandbox.html">Try the sandbox</a>
         <a href="/privacy.html">Privacy</a>
       </nav>
@@ -27,7 +28,12 @@
           and moves the rest to Google Photos Trash. All of it runs privately in your own browser.
         </p>
         <div class="cta">
-          <a class="button primary" href="#install" aria-disabled="true">Add to Chrome (coming soon)</a>
+          <!-- nostore -->
+          <a class="button primary" href="/install.html">Install PhotoPulse</a>
+          <!-- /nostore -->
+          <!-- store -->
+          <a class="button primary" href="{{PP_WEB_STORE_URL}}">Add to Chrome</a>
+          <!-- /store -->
           <a class="button" href="/sandbox.html">Try the sandbox</a>
         </div>
       </section>
@@ -62,6 +68,7 @@
       <section id="install" class="note">
         <h2>Desktop Chrome first</h2>
         <p>PhotoPulse is a Chrome extension for desktop computers. Other browsers may follow later.</p>
+        <p><a href="/install.html">Read the install guide</a> to set it up and run your first scan in safe test mode.</p>
       </section>
     </main>
 
