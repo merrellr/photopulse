@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "node ../../scripts/package-extension.mjs && vite build",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "vite": "^8.4.1"

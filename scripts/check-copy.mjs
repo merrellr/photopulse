@@ -1,6 +1,6 @@
 // Enforces the CLAUDE.md rule: no hyphen, en dash or em dash characters in user facing copy.
 // Checks:
-//   1. every string literal in packages/extension/src/ui/copy.ts
+//   1. every string literal in packages/extension/src/ui/copy.ts and packages/site/src/installCopy.ts
 //   2. JSX text and user facing attributes (title, alt, aria-label, placeholder) in .tsx files
 //   3. user facing manifest fields
 //   4. <title> of extension HTML pages
@@ -71,12 +71,16 @@ function* stringLiterals(src) {
   }
 }
 
-// 1. copy.ts
-const copyFile = join(ROOT, 'packages/extension/src/ui/copy.ts');
-for (const s of stringLiterals(readFileSync(copyFile, 'utf8'))) {
-  // Type only imports name module paths, not copy.
-  if (s.startsWith('.') || s.startsWith('@')) continue;
-  if (DASH.test(s)) report(copyFile, s);
+// 1. copy files
+for (const copyFile of [
+  join(ROOT, 'packages/extension/src/ui/copy.ts'),
+  join(ROOT, 'packages/site/src/installCopy.ts'),
+]) {
+  for (const s of stringLiterals(readFileSync(copyFile, 'utf8'))) {
+    // Type only imports name module paths, not copy.
+    if (s.startsWith('.') || s.startsWith('@')) continue;
+    if (DASH.test(s)) report(copyFile, s);
+  }
 }
 
 // 2. JSX text and user facing attributes
