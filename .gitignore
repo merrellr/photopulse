@@ -6,3 +6,6 @@ dist/
 packages/extension/public/models/*.task
 # Early access download, built from packages/extension/dist by scripts/package-extension.mjs
 packages/site/public/downloads/
+packages/extension/release/
+# Private signing keys never belong in the repo
+*.pem

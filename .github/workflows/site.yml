@@ -1,0 +1,52 @@
+# Verifies every push and pull request, and deploys the static site to GitHub Pages
+# from main. Free hosting, no server: photos.productadvisory.co is plain files.
+#
+# One time setup in GitHub: Settings, Pages, Build and deployment, Source: GitHub Actions.
+# Then set the custom domain there and add a DNS CNAME record:
+#   photos.productadvisory.co  CNAME  merrellr.github.io
+name: Verify and deploy site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Copy check, typecheck, tests, extension build (fetches the pinned face model),
+      # then the site build, which packages the early access download.
+      - run: npm run verify
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: packages/site/dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
