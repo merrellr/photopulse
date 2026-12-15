@@ -191,9 +191,10 @@ There are four top tabs:
 
 ## Extension ID and releases
 
-- **One ID everywhere.** The early access download and the Chrome Web Store item must share one extension ID, because `chrome.storage.local` (settings, progress, Trash Log) belongs to the ID. The ID comes from the store item's public key in `packages/extension/extension-key.json`. `scripts/apply-key.mjs` adds it to the built manifest as `key` and fails the build if `extensionId` doesn't match the key.
-- **Getting the key.** Upload any build of PhotoPulse to the Chrome Web Store Developer Dashboard as a draft (don't publish), open the item's Package tab, choose View public key, and paste the key body into `publicKey` and the item's ID into `extensionId`. The public key is not a secret. Never commit a private key (`.pem`).
-- **Store uploads have no key.** `scripts/package-extension.mjs` writes `packages/extension/release/PhotoPulse_store.zip` with `key` removed from the manifest. Upload that file, never the early access zip.
+- **Distribution.** PhotoPulse is distributed as a free download from the site and installed with Load unpacked. There is no Chrome Web Store listing (zero budget). Don't add store only steps to the guide unless `webStoreUrl` is set.
+- **Pinned ID.** The ID is pinned to `oaboanoflkoobigbheognaleokfnimkd` by our own public key in `packages/extension/extension-key.json`. `chrome.storage.local` (settings, progress, Trash Log) belongs to the ID, so a pinned ID keeps user data across updates and folder moves. `scripts/apply-key.mjs` adds the key to the built manifest and fails the build if `extensionId` doesn't match. Never change the key: every existing install would start empty.
+- **Private key.** The matching private key is held by the owner outside the repo. It isn't needed to build or distribute PhotoPulse, only to try keeping this ID if PhotoPulse is ever listed on the Chrome Web Store. `*.pem` is gitignored. Never commit a private key.
+- **Store upload (only if a listing is ever made).** `scripts/package-extension.mjs` also writes `packages/extension/release/PhotoPulse_store.zip` with `key` removed from the manifest.
 - **Releases.** Bump `version` in `public/manifest.json` for every release, so Chrome and the install guide show the new number.
 
 ## Deploying the site
