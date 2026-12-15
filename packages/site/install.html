@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Install PhotoPulse in Chrome</title>
+    <meta name="description" content="How to install PhotoPulse in desktop Chrome, connect it to Google Photos and run your first safe scan." />
+    <meta property="og:title" content="Install PhotoPulse in Chrome" />
+    <meta property="og:description" content="A short guide to installing PhotoPulse and running your first safe scan." />
+    <link rel="icon" href="/icon128.png" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="module" src="/src/install.ts"></script>
+  </head>
+  <body>
+    <!-- Icons drawn after Chrome's own toolbar icons, used in the drawings below. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-puzzle" viewBox="0 0 24 24"><path fill="currentColor" d="M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path fill="currentColor" d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></symbol>
+      <symbol id="i-reload" viewBox="0 0 24 24"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></symbol>
+    </svg>
+
+    <header class="site-header">
+      <a class="brand" href="/">PhotoPulse</a>
+      <nav>
+        <a href="/">Home</a>
+        <a href="/sandbox.html">Try the sandbox</a>
+        <a href="/privacy.html">Privacy</a>
+      </nav>
+    </header>
+
+    <main class="guide">
+      <section class="hero">
+        <h1>Install PhotoPulse in Chrome</h1>
+        <p class="lead">
+          This guide walks you through installing PhotoPulse, connecting it to Google Photos and running your
+          first scan in safe test mode, where nothing can be moved to Trash. It takes about five minutes.
+        </p>
+        <p class="browser-notice" data-browser-notice data-min-chrome="{{PP_MIN_CHROME}}" role="status" hidden></p>
+      </section>
+
+      <div class="guide-layout">
+        <nav class="toc" aria-label="On this page">
+          <strong>On this page</strong>
+          <ol>
+            <li><a href="#before">Before you start</a></li>
+            <!-- store -->
+            <li><a href="#store">Install from the Chrome Web Store</a></li>
+            <!-- /store -->
+            <li><a href="#install">Install from a download</a></li>
+            <li><a href="#first-run">Your first scan</a></li>
+            <li><a href="#update">Update PhotoPulse</a></li>
+            <li><a href="#remove">Remove PhotoPulse</a></li>
+            <li><a href="#access">What PhotoPulse can access</a></li>
+            <li><a href="#help">Troubleshooting</a></li>
+          </ol>
+        </nav>
+
+        <div class="guide-body">
+          <section id="before">
+            <h2>Before you start</h2>
+            <ul class="checklist">
+              <li><strong>Google Chrome {{PP_MIN_CHROME}} or newer</strong> on a Windows, Mac, Linux or ChromeOS computer. To check your version, open the Chrome menu, then Help, then About Google Chrome.</li>
+              <li><strong>A Google Photos account</strong> you can sign in to at photos.google.com.</li>
+              <li><strong>Google Photos in English</strong> if you want to move photos to Trash. Scanning and reviewing work either way. Other languages are coming.</li>
+              <li><strong>A personal computer or Chrome profile.</strong> Work and school computers often block extensions that are not approved by an administrator.</li>
+            </ul>
+          </section>
+
+          <!-- store -->
+          <section id="store">
+            <h2>Install from the Chrome Web Store</h2>
+            <p>This is the easiest way to install PhotoPulse, and Chrome keeps it up to date for you.</p>
+            <ol class="steps">
+              <li>
+                <h3>Open PhotoPulse on the Chrome Web Store</h3>
+                <p><a class="button primary" href="{{PP_WEB_STORE_URL}}">Open the Chrome Web Store</a></p>
+              </li>
+              <li>
+                <h3>Click Add to Chrome</h3>
+                <p>Chrome shows what PhotoPulse can access. Read the list, then click <strong>Add extension</strong>. The <a href="#access">access section</a> below explains each item.</p>
+              </li>
+              <li>
+                <h3>Pin PhotoPulse to your toolbar</h3>
+                <p>Follow the pinning step in the download guide below, then jump to <a href="#first-run">your first scan</a>.</p>
+              </li>
+            </ol>
+          </section>
+          <!-- /store -->
+
+          <section id="install">
+            <h2>Install from a download</h2>
+            <!-- nostore -->
+            <p class="callout">
+              <strong>PhotoPulse is in early access.</strong> Until it is on the Chrome Web Store, you install it from a
+              download using Chrome's Load unpacked option. Chrome will not update it on its own, so check this page for
+              new versions.
+            </p>
+            <!-- /nostore -->
+            <!-- store -->
+            <p>Prefer not to use the Chrome Web Store? You can install the same version from a download. Chrome will not update it on its own.</p>
+            <!-- /store -->
+
+            <ol class="steps">
+              <li>
+                <h3>Download PhotoPulse</h3>
+                <p><a class="button primary" href="/downloads/PhotoPulse.zip" download>Download PhotoPulse {{PP_VERSION}}</a></p>
+                <p class="muted">Zip file, {{PP_ZIP_SIZE}}. SHA 256 checksum: <code class="hash">{{PP_ZIP_SHA256}}</code></p>
+              </li>
+
+              <li>
+                <h3>Unzip it into a folder you will keep</h3>
+                <p><strong>Windows:</strong> open your Downloads folder, right click <em>PhotoPulse.zip</em> and choose <strong>Extract All</strong>.</p>
+                <p><strong>Mac:</strong> open your Downloads folder and double click <em>PhotoPulse.zip</em>.</p>
+                <p>
+                  You now have a folder called <em>PhotoPulse</em>. Move it somewhere permanent, such as your Documents folder.
+                  Chrome runs PhotoPulse straight from this folder, so <strong>do not delete or move it</strong> after installing.
+                </p>
+              </li>
+
+              <li>
+                <h3>Open the Chrome extensions page</h3>
+                <p>
+                  Type <code>chrome://extensions</code> in the address bar and press Enter.
+                  <button type="button" class="copy" data-copy="chrome://extensions" hidden>Copy</button>
+                </p>
+                <p class="muted">Or open the Chrome menu, then Extensions, then Manage Extensions.</p>
+                <figure class="illus">
+                  <div class="mock-window" aria-hidden="true">
+                    <div class="mock-bar">
+                      <span class="mock-dots"><i></i><i></i><i></i></span>
+                      <span class="mock-address">chrome://extensions</span>
+                      <svg class="mock-icon"><use href="#i-puzzle" /></svg>
+                      <svg class="mock-icon"><use href="#i-more" /></svg>
+                    </div>
+                  </div>
+                  <figcaption>Drawing of the Chrome address bar with chrome://extensions typed in.</figcaption>
+                </figure>
+              </li>
+
+              <li>
+                <h3>Turn on Developer mode</h3>
+                <p>
+                  Click the <strong>Developer mode</strong> switch in the top right corner of the page. This lets Chrome
+                  load an extension from a folder on your computer. Leave it on while you use PhotoPulse.
+                </p>
+              </li>
+
+              <li>
+                <h3>Click Load unpacked and choose the PhotoPulse folder</h3>
+                <p>
+                  A row of buttons appears under the page title. Click <strong>Load unpacked</strong>, find the
+                  <em>PhotoPulse</em> folder from step 2, select it and click <strong>Select</strong> (or <strong>Select Folder</strong> on Windows).
+                </p>
+                <p class="muted">Pick the folder that has a file called manifest.json directly inside it.</p>
+                <figure class="illus">
+                  <div class="mock-window" aria-hidden="true">
+                    <div class="mock-page-head">
+                      <span class="mock-title">Extensions</span>
+                      <span class="mock-search">Search extensions</span>
+                      <span class="mock-devmode">Developer mode <span class="mock-switch on"></span></span>
+                    </div>
+                    <div class="mock-devbar">
+                      <span class="mock-btn highlight">Load unpacked</span>
+                      <span class="mock-btn">Pack extension</span>
+                      <span class="mock-btn">Update</span>
+                    </div>
+                  </div>
+                  <figcaption>Drawing of the extensions page with Developer mode switched on and the Load unpacked button highlighted.</figcaption>
+                </figure>
+              </li>
+
+              <li>
+                <h3>Check that PhotoPulse is installed</h3>
+                <p>
+                  A PhotoPulse card appears with version {{PP_VERSION}} and its switch turned on. If the card shows a red
+                  <strong>Errors</strong> button instead, see <a href="#help">Troubleshooting</a>.
+                </p>
+                <figure class="illus">
+                  <div class="mock-window mock-pad" aria-hidden="true">
+                    <div class="mock-card">
+                      <img src="/icon128.png" alt="" width="40" height="40" />
+                      <div>
+                        <strong>PhotoPulse</strong> <span class="mock-muted">{{PP_VERSION}}</span>
+                        <p>Reclaim Google Photos storage. Find duplicates, blurry shots and closed eyes, all processed privately in your browser.</p>
+                      </div>
+                      <div class="mock-card-foot">
+                        <span class="mock-btn">Details</span>
+                        <span class="mock-btn">Remove</span>
+                        <span class="mock-spacer"></span>
+                        <svg class="mock-icon"><use href="#i-reload" /></svg>
+                        <span class="mock-switch on"></span>
+                      </div>
+                    </div>
+                  </div>
+                  <figcaption>Drawing of the PhotoPulse card on the extensions page, switched on.</figcaption>
+                </figure>
+              </li>
+
+              <li>
+                <h3>Pin PhotoPulse to your toolbar</h3>
+                <p>
+                  Newer versions of Chrome may pin it for you. If you do not see the PhotoPulse icon next to the address
+                  bar, click the <strong>Extensions</strong> button (the puzzle piece) and then the pin next to PhotoPulse.
+                </p>
+                <figure class="illus">
+                  <div class="mock-window" aria-hidden="true">
+                    <div class="mock-bar">
+                      <span class="mock-dots"><i></i><i></i><i></i></span>
+                      <span class="mock-address">photos.google.com</span>
+                      <svg class="mock-icon highlight"><use href="#i-puzzle" /></svg>
+                      <svg class="mock-icon"><use href="#i-more" /></svg>
+                    </div>
+                    <div class="mock-menu">
+                      <span class="mock-muted">Extensions</span>
+                      <div class="mock-menu-row">
+                        <img src="/icon128.png" alt="" width="20" height="20" />
+                        <span>PhotoPulse</span>
+                        <svg class="mock-icon highlight"><use href="#i-pin" /></svg>
+                      </div>
+                    </div>
+                  </div>
+                  <figcaption>Drawing of the Extensions menu opened from the puzzle piece, with the pin next to PhotoPulse highlighted.</figcaption>
+                </figure>
+              </li>
+            </ol>
+          </section>
+
+          <section id="first-run">
+            <h2>Your first scan</h2>
+            <p>Start in safe test mode. PhotoPulse can scan and suggest, but it cannot move anything to Trash until you turn safe test mode off.</p>
+            <ol class="steps">
+              <li>
+                <h3>Open Google Photos</h3>
+                <p>
+                  Go to <a href="https://photos.google.com/" target="_blank" rel="noopener">photos.google.com</a> and sign in.
+                  If Google Photos was already open before you installed PhotoPulse, reload that tab once so PhotoPulse can connect to it.
+                </p>
+              </li>
+
+              <li>
+                <h3>Open the PhotoPulse panel</h3>
+                <p>
+                  Click the PhotoPulse icon in your toolbar. The panel opens on the right side of the window, next to Google Photos.
+                  You should see <strong>Connected to Google Photos</strong>.
+                </p>
+                <figure class="shot">
+                  <img src="/guide/panel-connected.png" width="400" height="760" loading="lazy"
+                    alt="The PhotoPulse panel showing Connected to Google Photos, with ECO, CONFIRM and BALANCED selected and a Start Scan button." />
+                  <figcaption>The panel before your first scan. ECO, CONFIRM and BALANCED are the starting settings.</figcaption>
+                </figure>
+              </li>
+
+              <li>
+                <h3>Turn on safe test mode and check the page</h3>
+                <p>
+                  Click <strong>Check Page Connection</strong>, tick <strong>Safe test mode</strong>, then click <strong>Run Check</strong>.
+                  The check only reads the Google Photos page. It never clicks, scrolls or changes anything.
+                </p>
+                <figure class="shot">
+                  <img src="/guide/panel-check.png" width="400" height="760" loading="lazy"
+                    alt="The Check Page Connection panel with Safe test mode ticked and the result Ready for scanning and Trash actions." />
+                  <figcaption>A healthy result. Some items only show up after you select photos or open Trash, which is normal.</figcaption>
+                </figure>
+                <p>The result at the top tells you what to do next:</p>
+                <dl class="verdicts">
+                  <dt>Ready for scanning and Trash actions</dt>
+                  <dd>Everything PhotoPulse needs was found. Go ahead and scan.</dd>
+                  <dt>Ready for scanning. Trash actions need attention.</dt>
+                  <dd>You can scan and review. Moving photos to Trash may not work yet, so keep safe test mode on.</dd>
+                  <dt>Selectors need tuning before scanning</dt>
+                  <dd>Google may have changed the Google Photos page. Keep safe test mode on and check this page for a newer version of PhotoPulse.</dd>
+                  <dt>The tab is not showing Google Photos</dt>
+                  <dd>Switch to your Google Photos tab, or reload it, and run the check again.</dd>
+                </dl>
+              </li>
+
+              <li>
+                <h3>Run your first scan</h3>
+                <p>
+                  Close the check panel and click <strong>Start Scan</strong>. PhotoPulse looks through the photos around
+                  where you are in Google Photos, a little at a time, so your computer stays responsive.
+                </p>
+                <p>
+                  Similar photos are shown as groups. The suggested keeper has a green outline and the rest have a red one.
+                  Click any photo to switch it between Keep and Trash, then click <strong>Confirm Group</strong>.
+                </p>
+                <figure class="shot">
+                  <img src="/guide/panel-results.png" width="400" height="760" loading="lazy"
+                    alt="Scan results in the PhotoPulse panel with the safe test mode banner and a group of three similar photos, one marked Keep and two marked Trash." />
+                  <figcaption>Scan results in safe test mode, using test images.</figcaption>
+                </figure>
+              </li>
+
+              <li>
+                <h3>When you are ready, turn off safe test mode</h3>
+                <p>
+                  Open <strong>Check Page Connection</strong> again and untick <strong>Safe test mode</strong>. From then on,
+                  confirmed photos move to Google Photos Trash when you click <strong>Move to Trash</strong>.
+                </p>
+                <ul>
+                  <li>Nothing is ever permanently deleted. Google keeps items in Trash for 60 days, so you can restore them.</li>
+                  <li>Every batch is saved in the <strong>Trash Log</strong>, where you can undo it.</li>
+                  <li>Screenshots always ask before they are moved, even in AUTO mode.</li>
+                  <li>Next time you open PhotoPulse with saved progress, choose <strong>Continue Where You Left Off</strong> or <strong>Start Fresh at Current View</strong>. Nothing runs until you choose.</li>
+                </ul>
+              </li>
+            </ol>
+          </section>
+
+          <section id="update">
+            <h2>Update PhotoPulse</h2>
+            <!-- store -->
+            <p>If you installed from the Chrome Web Store, Chrome updates PhotoPulse for you. The steps below are only for the download version.</p>
+            <!-- /store -->
+            <ol class="steps compact">
+              <li>Download the newest PhotoPulse from this page and unzip it.</li>
+              <li>Open your existing <em>PhotoPulse</em> folder, delete everything inside it, and copy in the files from the new download. Keep the folder in the same place with the same name.</li>
+              <li>Open <code>chrome://extensions</code> and click the reload arrow on the PhotoPulse card. Check that the card shows the new version number.</li>
+              <li>Reload your Google Photos tab.</li>
+            </ol>
+            <p class="callout">
+              Keeping the same folder keeps your settings and Trash Log. If you load PhotoPulse from a different folder,
+              Chrome treats it as a new extension and it starts empty.
+            </p>
+          </section>
+
+          <section id="remove">
+            <h2>Remove PhotoPulse</h2>
+            <ol class="steps compact">
+              <li>If you want a record of what was moved to Trash, open the <strong>Trash Log</strong> in PhotoPulse and export it first.</li>
+              <li>Open <code>chrome://extensions</code>, click <strong>Remove</strong> on the PhotoPulse card and confirm.</li>
+              <li>If you installed from a download, you can now delete the <em>PhotoPulse</em> folder.</li>
+            </ol>
+            <p>
+              Removing PhotoPulse deletes its settings, progress and Trash Log from this browser. Photos already in
+              Google Photos Trash stay there, and you can restore them from Trash in Google Photos until their 60 days are up.
+            </p>
+          </section>
+
+          <section id="access">
+            <h2>What PhotoPulse can access</h2>
+            <p>Everything runs on your computer. PhotoPulse has no servers and sends your photos nowhere. Here is what each permission is for.</p>
+            <dl class="access">
+              <dt>Google Photos (photos.google.com)</dt>
+              <dd>Reads the photo grid you are viewing and, when you confirm, presses Google Photos' own Move to trash button. PhotoPulse never uses Delete forever or Empty trash.</dd>
+              <dt>Google's thumbnail server (googleusercontent.com)</dt>
+              <dd>Loads small versions of your photos so they can be checked on your computer.</dd>
+              <dt>Storage</dt>
+              <dd>Keeps your settings, scan progress and Trash Log in this browser.</dd>
+              <dt>Side panel and scripting</dt>
+              <dd>Shows PhotoPulse next to Google Photos and lets the panel talk to your Google Photos tab.</dd>
+              <dt>Notifications and alarms</dt>
+              <dd>Trash reminders, which are off until you turn them on, and a daily tidy up of old Trash Log entries.</dd>
+            </dl>
+            <p class="muted">PhotoPulse cannot see any other website. Read the full <a href="/privacy.html">privacy page</a>.</p>
+          </section>
+
+          <section id="help">
+            <h2>Troubleshooting</h2>
+            <details>
+              <summary>Chrome says the manifest file is missing or unreadable</summary>
+              <p>You selected the wrong folder. Click Load unpacked again and choose the folder that has manifest.json directly inside it. On Windows, Extract All can create a folder inside another folder, so you may need to open one level deeper.</p>
+            </details>
+            <details>
+              <summary>There is no Developer mode switch, or it will not turn on</summary>
+              <p>Your browser is probably managed by your work or school, and the extensions page will say so near the top. Ask your administrator, or install PhotoPulse in a personal Chrome profile on your own computer.</p>
+            </details>
+            <details>
+              <summary>I cannot find the PhotoPulse icon</summary>
+              <p>Click the puzzle piece next to the address bar and pin PhotoPulse. If it is not in that list, open chrome://extensions and make sure the PhotoPulse switch is on.</p>
+            </details>
+            <details>
+              <summary>The panel says Open Google Photos in a tab to begin</summary>
+              <p>Open photos.google.com in the same Chrome window, reload the tab, then click Check again in the panel.</p>
+            </details>
+            <details>
+              <summary>The panel says Trash actions need Google Photos in English</summary>
+              <p>PhotoPulse reads button labels to make sure it only ever presses Move to trash, and for now it only knows the English labels. Set your Google Account language to English, reload Google Photos and try again. Scanning works in any language.</p>
+            </details>
+            <details>
+              <summary>The check says Selectors need tuning before scanning</summary>
+              <p>Google may have changed how the Google Photos page is built. Keep safe test mode on so nothing can be moved. Click Copy Report if you want to share the details when asking for help, and check this page for a newer version of PhotoPulse. The report does not include your email address.</p>
+            </details>
+            <details>
+              <summary>The PhotoPulse card shows an Errors button</summary>
+              <p>Click the reload arrow on the card. If the error comes back, download PhotoPulse again and replace the files in your PhotoPulse folder as described in <a href="#update">Update PhotoPulse</a>.</p>
+            </details>
+            <details>
+              <summary>The panel says face checks are off</summary>
+              <p>The face model inside PhotoPulse could not load, so closed eye checks are paused. Blur and duplicate checks still work. Reload PhotoPulse on the extensions page, and if that does not help, replace the files with a fresh download.</p>
+            </details>
+            <details>
+              <summary>Chrome says PhotoPulse needs a newer version of Chrome</summary>
+              <p>PhotoPulse needs Chrome {{PP_MIN_CHROME}} or newer. Open the Chrome menu, then Help, then About Google Chrome, let it update and relaunch Chrome.</p>
+            </details>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>PhotoPulse by Product Advisory. Not affiliated with Google.</p>
+    </footer>
+  </body>
+</html>

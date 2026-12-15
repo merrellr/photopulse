@@ -45,7 +45,12 @@ packages/
       ui/                              # dashboard (side panel), tabs, drawers, modals
       ui/copy.ts                       # every user facing string in the extension UI
   site/                              # static landing and sandbox site for photos.productadvisory.co
+    install.html                     # install guide: download, Load unpacked, first scan, troubleshooting
+    site.config.json                 # webStoreUrl: empty until PhotoPulse is on the Chrome Web Store
+    src/installCopy.ts               # every user facing string in the guide's script
+    public/guide/                    # PhotoPulse panel screenshots used by the guide
 scripts/check-copy.mjs               # enforces the no dashes rule
+scripts/package-extension.mjs        # zips the extension build into the site's early access download
 ```
 
 Code in `core/` and `ui/` talks to Google Photos only through the adapter's interface.
@@ -173,6 +178,14 @@ There are four top tabs:
 - **Rendering.** Render on `OffscreenCanvas` in `workers/collage.worker.ts`. The live preview renders at reduced scale, and export renders at full size.
 - **Saving.** The user can download the collage locally as PNG or JPEG, or copy it to the clipboard (always as PNG), then save or upload it to Google Photos themselves. Border and date toggles are available. PhotoPulse never uploads anything.
 
+## Install guide
+
+`packages/site/install.html` teaches people to install and first use PhotoPulse.
+
+- **Early access download.** The site build runs `scripts/package-extension.mjs` first. It zips `packages/extension/dist` into `PhotoPulse.zip` with the files at the root, so unzipping gives one folder with `manifest.json` directly inside. The zip is generated and gitignored. The guide shows its version, size and SHA 256, filled in at build time.
+- **Chrome Web Store switch.** When `webStoreUrl` in `site.config.json` is set, the build shows blocks wrapped in `<!-- store -->` and hides blocks wrapped in `<!-- nostore -->`. This switches the guide and the home page button from the download to the store.
+- **Keep it in sync.** The guide quotes extension labels such as Check Page Connection, Safe test mode, the diagnostic verdicts and panel messages. When one of those changes in `ui/copy.ts`, update the guide and retake the screenshots in `public/guide/`. Chrome's own labels (Developer mode, Load unpacked, Details, Remove) were checked against Chrome 158.
+
 ## Before marking work done
 
 Run `npm run verify` from the repo root. It runs the copy check, the typecheck, the tests and the builds. Then check the list below.
@@ -189,4 +202,5 @@ Run `npm run verify` from the repo root. It runs the copy check, the typecheck, 
 - [ ] A fresh profile defaults to ECO, CONFIRM and the BALANCED sensitivity preset.
 - [ ] Reloading mid run shows the resume modal, and nothing runs until the user chooses.
 - [ ] No dash characters in any new user facing string.
+- [ ] If UI labels changed, the install guide and its screenshots still match.
 - [ ] Tested in current stable desktop Chrome.
