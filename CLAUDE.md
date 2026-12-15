@@ -30,7 +30,9 @@ This file sets the rules for the codebase. If a request conflicts with a rule he
 packages/
   extension/                         # Manifest V3 Chrome extension (TypeScript, Vite, React)
     public/manifest.json             # permissions, CSP, side panel, content script
+    extension-key.json               # public key that pins the extension ID (empty until set)
     scripts/fetch-models.mjs         # downloads MediaPipe models at build time, checksum pinned
+    scripts/apply-key.mjs            # adds the pinned key to the built manifest
     src/
       adapters/googlePhotosAdapter.ts  # the ONLY file that touches photos.google.com
       adapters/__fixtures__/           # Google Photos HTML for adapter tests
@@ -50,7 +52,8 @@ packages/
     src/installCopy.ts               # every user facing string in the guide's script
     public/guide/                    # PhotoPulse panel screenshots used by the guide
 scripts/check-copy.mjs               # enforces the no dashes rule
-scripts/package-extension.mjs        # zips the extension build into the site's early access download
+scripts/package-extension.mjs        # zips the build: early access download and Chrome Web Store upload
+.github/workflows/site.yml           # runs verify on every push, deploys the site to GitHub Pages from main
 ```
 
 Code in `core/` and `ui/` talks to Google Photos only through the adapter's interface.
@@ -185,6 +188,17 @@ There are four top tabs:
 - **Early access download.** The site build runs `scripts/package-extension.mjs` first. It zips `packages/extension/dist` into `PhotoPulse.zip` with the files at the root, so unzipping gives one folder with `manifest.json` directly inside. The zip is generated and gitignored. The guide shows its version, size and SHA 256, filled in at build time.
 - **Chrome Web Store switch.** When `webStoreUrl` in `site.config.json` is set, the build shows blocks wrapped in `<!-- store -->` and hides blocks wrapped in `<!-- nostore -->`. This switches the guide and the home page button from the download to the store.
 - **Keep it in sync.** The guide quotes extension labels such as Check Page Connection, Safe test mode, the diagnostic verdicts and panel messages. When one of those changes in `ui/copy.ts`, update the guide and retake the screenshots in `public/guide/`. Chrome's own labels (Developer mode, Load unpacked, Details, Remove) were checked against Chrome 158.
+
+## Extension ID and releases
+
+- **One ID everywhere.** The early access download and the Chrome Web Store item must share one extension ID, because `chrome.storage.local` (settings, progress, Trash Log) belongs to the ID. The ID comes from the store item's public key in `packages/extension/extension-key.json`. `scripts/apply-key.mjs` adds it to the built manifest as `key` and fails the build if `extensionId` doesn't match the key.
+- **Getting the key.** Upload any build of PhotoPulse to the Chrome Web Store Developer Dashboard as a draft (don't publish), open the item's Package tab, choose View public key, and paste the key body into `publicKey` and the item's ID into `extensionId`. The public key is not a secret. Never commit a private key (`.pem`).
+- **Store uploads have no key.** `scripts/package-extension.mjs` writes `packages/extension/release/PhotoPulse_store.zip` with `key` removed from the manifest. Upload that file, never the early access zip.
+- **Releases.** Bump `version` in `public/manifest.json` for every release, so Chrome and the install guide show the new number.
+
+## Deploying the site
+
+`.github/workflows/site.yml` runs `npm run verify` on every push and pull request, and deploys `packages/site/dist` to GitHub Pages from `main`. `packages/site/public/CNAME` sets the custom domain. GitHub Pages hosting is free for this public repo, in line with the zero server cost rule.
 
 ## Before marking work done
 
